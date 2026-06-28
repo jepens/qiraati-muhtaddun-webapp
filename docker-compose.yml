@@ -1,31 +1,4 @@
 services:
-  # Reverse proxy + automatic HTTPS (Let's Encrypt).
-  # - Set DOMAIN=your-domain.com in .env  -> Caddy auto-provisions a TLS cert and serves HTTPS on 443.
-  # - Leave DOMAIN unset                  -> Caddy serves plain HTTP on :80 (fine for testing on a bare IP).
-  # This is the single internet-facing entrypoint; the app containers below stay internal.
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      - DOMAIN=${DOMAIN:-:80}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      qiraati-webapp:
-        condition: service_healthy
-    networks:
-      - qiraati-network
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "5m"
-        max-file: "3"
-
   qiraati-webapp:
     build:
       context: .
@@ -34,7 +7,12 @@ services:
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
         VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
 
-    # Internal only: reached by Caddy over the bridge network on port 8080.
+    # No host ports here: the platform's reverse proxy handles ingress + HTTPS.
+    # - EasyPanel: add a Domain to this service pointing at container port 8080
+    #   (EasyPanel's Traefik terminates TLS via Let's Encrypt automatically).
+    # - Plain `docker compose` on a bare VPS: front this with Caddy/nginx/Cloudflare
+    #   Tunnel, or add `ports: ["80:8080"]` here. Do NOT publish 80/443 when a proxy
+    #   (EasyPanel/Traefik) already owns them, or you get "port is already allocated".
     expose:
       - "8080"
     environment:
@@ -101,9 +79,3 @@ services:
 networks:
   qiraati-network:
     driver: bridge
-
-volumes:
-  caddy_data:
-    driver: local
-  caddy_config:
-    driver: local

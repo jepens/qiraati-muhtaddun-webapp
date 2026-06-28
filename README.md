@@ -26,16 +26,17 @@ Skrip lain: `npm run build` (build produksi), `npm run preview`, `npm run lint`.
 
 ## Deploy ke VPS (Docker Compose)
 
-```bash
-cp env.template .env        # isi Supabase + DOMAIN (mis. masjid.example.com)
-docker compose up -d --build
-```
+Set `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` (build args), lalu deploy. Stack ini **tidak**
+mem-publish port 80/443 — reverse-proxy platform yang menangani ingress + HTTPS.
 
-- Set **`DOMAIN`** di `.env` ke domain Anda (arahkan A record ke IP VPS). Caddy otomatis menerbitkan
-  sertifikat Let's Encrypt dan menyajikan **HTTPS** di port 443 — wajib agar PWA & Google OAuth berfungsi.
-- Tanpa `DOMAIN`, Caddy menyajikan HTTP biasa di port 80 (hanya untuk testing).
-- `setup-vps.sh` membantu menyiapkan VPS baru (install Docker, firewall, swap). Lihat juga
-  [DEPLOYMENT.md](DEPLOYMENT.md) dan [DOCKER_ENVIRONMENTS.md](DOCKER_ENVIRONMENTS.md).
+**EasyPanel (yang dipakai proyek ini):**
+1. Buat service **Compose** dari repo ini (branch `main`, file `docker-compose.yml`), isi env Supabase.
+2. Di service `qiraati-webapp` → **Domains** → tambah domain Anda → **port 8080**. Traefik EasyPanel
+   menerbitkan sertifikat HTTPS (Let's Encrypt) otomatis. Jangan tambahkan `ports:` di compose —
+   EasyPanel sudah memegang 80/443 (kalau dipaksa: `port is already allocated`).
+
+**Plain `docker compose` di VPS polos (tanpa panel):** front-kan dengan Caddy/nginx/Cloudflare Tunnel,
+atau tambahkan `ports: ["80:8080"]` pada `qiraati-webapp`. Lihat [DEPLOYMENT.md](DEPLOYMENT.md) & `setup-vps.sh`.
 
 ## Database (Supabase)
 
