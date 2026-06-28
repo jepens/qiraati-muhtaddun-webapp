@@ -1,73 +1,65 @@
-# Welcome to your Lovable project
+# Masjid Al-Muhtaddun & Qiraati
 
-## Project info
+Website resmi Masjid Al-Muhtaddun sekaligus aplikasi **Qiraati** untuk membaca Al-Qur'an, tafsir,
+doa, jadwal sholat, galeri, game hafalan, dan AI chat Islami (RAG + Gemini).
 
-**URL**: https://lovable.dev/projects/677bbaab-d5b7-42e9-924e-78394e93df17
+## Stack
 
-## How can I edit this code?
+- **Frontend:** Vite + React 18 + TypeScript, shadcn/ui (Radix) + Tailwind, React Router v6, TanStack Query. PWA (vite-plugin-pwa).
+- **Backend:** Supabase (Auth, Postgres + RLS, Storage) + 1 Edge Function `ask-gemini` (Google Gemini).
+- **API proxy:** service Express kecil (`backend-example/`, container `qiraati-api`) yang mem-proxy data Al-Qur'an / jadwal sholat / doa dari [equran.id](https://equran.id).
+- **Deploy:** Docker Compose — Caddy (reverse proxy + HTTPS otomatis) → nginx (serve SPA + proxy `/api`, `/equran-api`, `/equran-vector`) → qiraati-api.
 
-There are several ways of editing your application.
+## Prasyarat
 
-**Use Lovable**
+- **Node.js 20.19+** (Vite 7 tidak mendukung Node 18). Untuk produksi: Docker + Docker Compose.
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/677bbaab-d5b7-42e9-924e-78394e93df17) and start prompting.
+## Pengembangan lokal
 
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+```bash
+cp env.template .env        # isi VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY
+npm ci
+npm run dev                 # Vite dev server di http://localhost:8080
 ```
 
-**Edit a file directly in GitHub**
+Skrip lain: `npm run build` (build produksi), `npm run preview`, `npm run lint`.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## Deploy ke VPS (Docker Compose)
 
-**Use GitHub Codespaces**
+```bash
+cp env.template .env        # isi Supabase + DOMAIN (mis. masjid.example.com)
+docker compose up -d --build
+```
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+- Set **`DOMAIN`** di `.env` ke domain Anda (arahkan A record ke IP VPS). Caddy otomatis menerbitkan
+  sertifikat Let's Encrypt dan menyajikan **HTTPS** di port 443 — wajib agar PWA & Google OAuth berfungsi.
+- Tanpa `DOMAIN`, Caddy menyajikan HTTP biasa di port 80 (hanya untuk testing).
+- `setup-vps.sh` membantu menyiapkan VPS baru (install Docker, firewall, swap). Lihat juga
+  [DEPLOYMENT.md](DEPLOYMENT.md) dan [DOCKER_ENVIRONMENTS.md](DOCKER_ENVIRONMENTS.md).
 
-## What technologies are used for this project?
+## Database (Supabase)
 
-This project is built with:
+Skema dikelola sebagai migrasi SQL di [`supabase/migrations/`](supabase/migrations/). Terapkan via Supabase CLI:
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+```bash
+supabase db push
+```
 
-## How can I deploy this project?
+> **Penting (keamanan):** migrasi `20260628120000_harden_rls_admin_writes.sql` mengunci semua
+> operasi tulis konten (homepage, kegiatan, galeri, profil, dll.) hanya untuk admin (`is_admin()`).
+> Gerbang admin di sisi React (`AdminRoute`) **bukan** batas keamanan — RLS-lah yang menegakkannya.
 
-Simply open [Lovable](https://lovable.dev/projects/677bbaab-d5b7-42e9-924e-78394e93df17) and click on Share -> Publish.
+Edge Function `ask-gemini` butuh secret `GEMINI_API_KEY` (set di dashboard Supabase, **bukan** di `.env` frontend).
 
-## Can I connect a custom domain to my Lovable project?
+## Struktur singkat
 
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+```
+src/
+  pages/        rute halaman (lazy-loaded)
+  components/   UI (ui/ = shadcn) + admin/
+  providers/    + contexts/ + hooks/   state & data
+  services/     integrasi equran / gemini
+  lib/          supabase client, config, utils
+supabase/       migrations + functions/ask-gemini
+backend-example/ Express proxy equran.id (container qiraati-api)
+```

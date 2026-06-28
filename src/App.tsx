@@ -11,6 +11,7 @@ import { GalleryProvider } from '@/providers/gallery-provider';
 import { SmartReaderProvider } from '@/providers/SmartReaderContext';
 import LoadingFallback from '@/components/LoadingFallback';
 import { PWAPrompt } from '@/components/PWAPrompt';
+import ErrorBoundary from '@/components/ErrorBoundary';
 
 // Lazy load pages
 const Homepage = React.lazy(() => import('@/pages/Homepage'));
@@ -33,7 +34,15 @@ const DoaDetail = React.lazy(() => import('@/pages/DoaDetail'));
 const AIChat = React.lazy(() => import('@/pages/AIChat'));
 const Bookmark = React.lazy(() => import('@/pages/Bookmark'));
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 1000 * 60 * 5, // 5 min — avoid refetching server state on every mount
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 function App() {
   return (
@@ -43,6 +52,7 @@ function App() {
           <ActivitiesProvider>
             <GalleryProvider>
               <SmartReaderProvider>
+                <ErrorBoundary>
                 <Suspense fallback={<LoadingFallback />}>
                   <Routes>
                     <Route element={<Layout />}>
@@ -77,6 +87,7 @@ function App() {
                     />
                   </Routes>
                 </Suspense>
+                </ErrorBoundary>
                 <PWAPrompt />
                 <Toaster />
                 <RadixToaster />

@@ -1,5 +1,6 @@
 # Multi-stage build untuk optimasi production
-FROM node:18-alpine AS builder
+# Node 20: Vite 7 requires Node 20.19+ / 22.12+ (Node 18 is EOL and unsupported).
+FROM node:20-alpine AS builder
 
 # Set working directory
 WORKDIR /app

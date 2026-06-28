@@ -33,6 +33,9 @@ export default [
       ],
       "no-unused-vars": "off",
       "@typescript-eslint/no-unused-vars": "warn",
+      // TypeScript handles undefined identifiers (incl. DOM type names like
+      // PermissionName); the core no-undef rule false-positives on them.
+      "no-undef": "off",
     },
   }
 ];

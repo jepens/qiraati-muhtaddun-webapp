@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useCallback, type RefObject } from 'react';
-import { GestureRecognizer, FilesetResolver, DrawingUtils, type NormalizedLandmark } from '@mediapipe/tasks-vision';
+// Type-only import: erased at build time so @mediapipe/tasks-vision stays OUT of the
+// bundle. The runtime module is dynamically imported on first enable (see mpRef below).
+import type { GestureRecognizer, DrawingUtils, NormalizedLandmark } from '@mediapipe/tasks-vision';
 
 // ─── Types ───
 export type HandGestureName =
@@ -124,6 +126,8 @@ export const useHandGesture = ({
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const recognizerRef = useRef<GestureRecognizer | null>(null);
     const drawingUtilsRef = useRef<DrawingUtils | null>(null);
+    // Lazily-loaded MediaPipe module (kept off the initial bundle; imported on first enable).
+    const mpRef = useRef<typeof import('@mediapipe/tasks-vision') | null>(null);
     const requestRef = useRef<number>();
     const lastVideoTimeRef = useRef<number>(-1);
     const lastDetectTimeRef = useRef<number>(0);
@@ -167,7 +171,8 @@ export const useHandGesture = ({
     // ─── Initialize GestureRecognizer ───
     const initializeRecognizer = useCallback(async () => {
         try {
-            const vision = await FilesetResolver.forVisionTasks(
+            const mp = mpRef.current ?? (mpRef.current = await import('@mediapipe/tasks-vision'));
+            const vision = await mp.FilesetResolver.forVisionTasks(
                 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
             );
 
@@ -188,10 +193,10 @@ export const useHandGesture = ({
 
             // Try GPU first, fallback to CPU
             try {
-                recognizer = await GestureRecognizer.createFromOptions(vision, options);
+                recognizer = await mp.GestureRecognizer.createFromOptions(vision, options);
             } catch (gpuErr) {
                 console.warn('[HandGesture] GPU delegate failed, falling back to CPU:', gpuErr);
-                recognizer = await GestureRecognizer.createFromOptions(vision, {
+                recognizer = await mp.GestureRecognizer.createFromOptions(vision, {
                     ...options,
                     baseOptions: { ...options.baseOptions, delegate: 'CPU' },
                 });
@@ -203,7 +208,7 @@ export const useHandGesture = ({
             if (canvasRef.current) {
                 const ctx = canvasRef.current.getContext('2d');
                 if (ctx) {
-                    drawingUtilsRef.current = new DrawingUtils(ctx);
+                    drawingUtilsRef.current = new mp.DrawingUtils(ctx);
                 }
             }
 
@@ -320,7 +325,7 @@ export const useHandGesture = ({
         // Draw connectors (skeleton lines)
         drawingUtils.drawConnectors(
             landmarks,
-            GestureRecognizer.HAND_CONNECTIONS,
+            mpRef.current?.GestureRecognizer.HAND_CONNECTIONS ?? [],
             { color: CONFIG.CONNECTOR_COLOR, lineWidth: CONFIG.CONNECTOR_LINE_WIDTH }
         );
 
@@ -538,9 +543,17 @@ export const useHandGesture = ({
         }
     }, [predictWebcam]);
 
-    // ─── Initialize on mount ───
+    // ─── Initialize MediaPipe lazily, only the first time the feature is enabled ───
+    // Avoids downloading the tasks-vision WASM + gesture model on every surah page visit.
+    const initStartedRef = useRef(false);
     useEffect(() => {
+        if (!enabled || initStartedRef.current) return;
+        initStartedRef.current = true;
         initializeRecognizer();
+    }, [enabled, initializeRecognizer]);
+
+    // ─── Cleanup recognizer/camera on unmount ───
+    useEffect(() => {
         return () => {
             if (streamRef.current) {
                 streamRef.current.getTracks().forEach(track => track.stop());
@@ -554,7 +567,7 @@ export const useHandGesture = ({
                 clearTimeout(handLostTimerRef.current);
             }
         };
-    }, [initializeRecognizer]);
+    }, []);
 
     // ─── Start/Stop camera based on enabled + isReady ───
     useEffect(() => {
@@ -575,10 +588,10 @@ export const useHandGesture = ({
             lastRawGestureRef.current = 'None';
             gestureHoldStartRef.current = 0;
 
-            // Re-init DrawingUtils if needed
-            if (!drawingUtilsRef.current && canvasRef.current) {
+            // Re-init DrawingUtils if needed (MediaPipe is already loaded by this point)
+            if (!drawingUtilsRef.current && canvasRef.current && mpRef.current) {
                 const ctx = canvasRef.current.getContext('2d');
-                if (ctx) drawingUtilsRef.current = new DrawingUtils(ctx);
+                if (ctx) drawingUtilsRef.current = new mpRef.current.DrawingUtils(ctx);
             }
 
             startCamera();

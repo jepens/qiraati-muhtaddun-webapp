@@ -242,26 +242,23 @@ const AIChat = () => {
         }]);
 
         try {
-            // 5. RAG Pipeline
-            const searchResponse = await fetch("https://equran.id/api/vector", {
+            // 5. RAG Pipeline — proxied same-origin (see nginx /equran-vector) to avoid CORS.
+            // Uses the API's real parameter names: batas (limit), tipe (types), skorMin (min score).
+            const searchResponse = await fetch("/equran-vector", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     cari: searchQuery,
-                    query: searchQuery, // Send both to be safe
-                    limit: 5,
-                    types: ["ayat", "tafsir", "doa"],
-                    minScore: 0.40
+                    batas: 5,
+                    tipe: ["ayat", "tafsir", "doa"],
+                    skorMin: 0.40
                 }),
             });
 
-            console.log("Vector Search Request:", { cari: searchQuery, query: searchQuery, types: ["ayat", "tafsir", "doa"], minScore: 0.40 });
-            console.log("Vector Search Response Status:", searchResponse.status);
-
             if (!searchResponse.ok) throw new Error("Gagal mencari ayat");
             const searchData = await searchResponse.json() as SearchResponse;
-            console.log("Vector Search Data:", searchData);
-            const topResults = searchData.hasil.slice(0, 5);
+            // Guard: equran may return an error body or a changed shape without `hasil`.
+            const topResults = Array.isArray(searchData?.hasil) ? searchData.hasil.slice(0, 5) : [];
 
             const aiResponse = await generateGeminiResponse(
                 searchQuery,

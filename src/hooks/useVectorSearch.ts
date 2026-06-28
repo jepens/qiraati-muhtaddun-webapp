@@ -130,7 +130,7 @@ export const useVectorSearch = (): UseVectorSearchReturn => {
             if (options?.tipe) body.tipe = options.tipe;
             if (options?.skorMin !== undefined) body.skorMin = options.skorMin;
 
-            const response = await fetch('https://equran.id/api/vector', {
+            const response = await fetch('/equran-vector', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body),

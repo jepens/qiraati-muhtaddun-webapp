@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { quran, EQuranApiError } from '@/services/quranService';
 import { useToast } from '@/hooks/use-toast';
 import type {
   Surat,
   SuratDetail,
-  TafsirDetail,
   TafsirAyat,
   RandomAyat,
 } from '@/types/quran';
@@ -13,110 +13,65 @@ type SuratNav = SuratDetail | null;
 
 // ─── Core: Get All Surat ───
 export function useSurahList() {
-  const [surahs, setSurahs] = useState<Surat[]>([]);
-  const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  // Cached app-wide via react-query: the surah list is effectively static, so the
+  // three pages that call this (Qiraati, TebakAyat, SambungAyat) share one fetch.
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['surahList'],
+    queryFn: () => quran.getAllSurat(),
+    staleTime: 1000 * 60 * 60, // 1 hour
+  });
 
   useEffect(() => {
-    let cancelled = false;
-    const fetchSurahs = async () => {
-      try {
-        setLoading(true);
-        const data = await quran.getAllSurat();
-        if (!cancelled) setSurahs(data);
-      } catch (error) {
-        console.error('Error fetching surahs:', error);
-        if (error instanceof EQuranApiError) {
-          toast({
-            title: 'Error',
-            description: `Gagal memuat daftar surat (${error.statusCode}).`,
-            variant: 'destructive',
-          });
-        } else {
-          toast({
-            title: 'Error',
-            description: 'Gagal memuat daftar surat. Silakan coba lagi nanti.',
-            variant: 'destructive',
-          });
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
+    if (!isError) return;
+    console.error('Error fetching surahs:', error);
+    toast({
+      title: 'Error',
+      description: error instanceof EQuranApiError
+        ? `Gagal memuat daftar surat (${error.statusCode}).`
+        : 'Gagal memuat daftar surat. Silakan coba lagi nanti.',
+      variant: 'destructive',
+    });
+  }, [isError, error, toast]);
 
-    fetchSurahs();
-    return () => { cancelled = true; };
-  }, [toast]);
-
-  return { surahs, loading };
+  return { surahs: data ?? [], loading: isLoading };
 }
 
 // ─── Core: Get Surat Detail ───
 export function useSurahDetail(id: string | undefined) {
-  const [surah, setSurah] = useState<SuratDetail | null>(null);
-  const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['surahDetail', id],
+    queryFn: () => quran.getSurat(parseInt(id as string)),
+    enabled: !!id,
+    staleTime: 1000 * 60 * 60, // 1 hour
+  });
 
   useEffect(() => {
-    let cancelled = false;
-    const fetchDetail = async () => {
-      if (!id) return;
-      try {
-        setLoading(true);
-        const data = await quran.getSurat(parseInt(id));
-        if (!cancelled) setSurah(data);
-      } catch (error) {
-        console.error('Error fetching surah detail:', error);
-        if (error instanceof EQuranApiError) {
-          toast({
-            title: 'Error',
-            description: `Gagal memuat surat (${error.statusCode}).`,
-            variant: 'destructive',
-          });
-        } else {
-          toast({
-            title: 'Error',
-            description: 'Gagal memuat detail surat. Silakan coba lagi nanti.',
-            variant: 'destructive',
-          });
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
+    if (!isError) return;
+    console.error('Error fetching surah detail:', error);
+    toast({
+      title: 'Error',
+      description: error instanceof EQuranApiError
+        ? `Gagal memuat surat (${error.statusCode}).`
+        : 'Gagal memuat detail surat. Silakan coba lagi nanti.',
+      variant: 'destructive',
+    });
+  }, [isError, error, toast]);
 
-    fetchDetail();
-    return () => { cancelled = true; };
-  }, [id, toast]);
-
-  return { surah, loading };
+  return { surah: data ?? null, loading: isLoading };
 }
 
 // ─── Core: Get Tafsir ───
 export function useTafsir(nomor: number | undefined) {
-  const [tafsir, setTafsir] = useState<TafsirDetail | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { data, isLoading } = useQuery({
+    queryKey: ['tafsir', nomor],
+    queryFn: () => quran.getTafsir(nomor as number),
+    enabled: !!nomor,
+    staleTime: 1000 * 60 * 60, // 1 hour
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    const fetchTafsir = async () => {
-      if (!nomor) return;
-      try {
-        setLoading(true);
-        const data = await quran.getTafsir(nomor);
-        if (!cancelled) setTafsir(data);
-      } catch (error) {
-        console.error('Error fetching tafsir:', error);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    fetchTafsir();
-    return () => { cancelled = true; };
-  }, [nomor]);
-
-  return { tafsir, loading };
+  return { tafsir: data ?? null, loading: isLoading };
 }
 
 // ─── Utility: Get Tafsir for Specific Ayat (on-demand) ───

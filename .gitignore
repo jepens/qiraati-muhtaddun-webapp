@@ -24,3 +24,14 @@ dist-ssr
 *.sw?
 
 .env
+.env.local
+
+# MCP config — berisi SUPABASE_ACCESS_TOKEN, jangan di-commit
+.mcp.json
+
+# Throwaway debug / lint artifacts (do not commit)
+lint_*.txt
+debug_api_response*.json
+
+# Bun lockfile — this project uses npm (package-lock.json) as the source of truth
+bun.lockb
