@@ -5,7 +5,6 @@ import { useToast } from '@/hooks/use-toast';
 import type {
   Surat,
   SuratDetail,
-  TafsirDetail,
   TafsirAyat,
   RandomAyat,
 } from '@/types/quran';
