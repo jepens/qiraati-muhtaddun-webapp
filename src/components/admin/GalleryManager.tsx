@@ -69,7 +69,7 @@ const GalleryManager = () => {
     const files = e.target.files;
     if (!files) return;
 
-    const newPhotos = [];
+    const newPhotos: { image_url: string; caption: string }[] = [];
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const reader = new FileReader();
