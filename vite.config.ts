@@ -67,8 +67,31 @@ export default defineConfig(({ mode }) => {
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // Precache only the lightweight app shell (html, css, icons). JS route chunks
+        // and fonts are runtime-cached on first use, so the browser fetches only the
+        // chunks/font-weights it actually needs instead of all of them up front.
+        globPatterns: ['**/*.{css,html,ico,png,svg}'],
         runtimeCaching: [
+          {
+            // Hashed JS chunks: serve fast from cache, revalidate in the background.
+            // Content-hashed filenames make stale-while-revalidate safe.
+            urlPattern: /\/assets\/.*\.js$/,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'app-scripts',
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
+          {
+            // Fonts: cache on demand (browser only fetches the weights/subsets it renders).
+            urlPattern: /\/assets\/.*\.woff2?$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'fonts',
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
           {
             urlPattern: supabaseCachePattern,
             handler: 'NetworkFirst',
@@ -84,13 +107,16 @@ export default defineConfig(({ mode }) => {
             }
           },
           {
-            urlPattern: /^https:\/\/equran\.id\/api\/.*/i,
-            handler: 'CacheFirst',
+            // EQuran data goes through the same-origin nginx proxy (/equran-api),
+            // not equran.id directly — the old equran.id rule never matched.
+            // StaleWhileRevalidate keeps prayer times fresh (CacheFirst-30d was too stale).
+            urlPattern: /\/equran-api\//,
+            handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'quran-api-cache',
               expiration: {
                 maxEntries: 200,
-                maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
+                maxAgeSeconds: 60 * 60 * 24 * 7 // 7 days
               },
               cacheableResponse: {
                 statuses: [0, 200]
