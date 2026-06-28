@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useCallback, type RefObject, type MutableRefObject } from 'react';
-import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+// Type-only import: keeps @mediapipe/tasks-vision out of the bundle. The runtime module
+// is dynamically imported on first enable (see mpRef below).
+import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 
 interface UseFaceScrollProps {
     onScroll: (speed: number) => void;
@@ -72,6 +74,8 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const faceLandmarkerRef = useRef<FaceLandmarker | null>(null);
+    // Lazily-loaded MediaPipe module (kept off the initial bundle; imported on first enable).
+    const mpRef = useRef<typeof import('@mediapipe/tasks-vision') | null>(null);
     const requestRef = useRef<number>();
     const lastVideoTimeRef = useRef<number>(-1);
     const streamRef = useRef<MediaStream | null>(null);
@@ -109,14 +113,15 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
 
     const initializeFaceLandmarker = useCallback(async () => {
         try {
-            const filesetResolver = await FilesetResolver.forVisionTasks(
+            const mp = mpRef.current ?? (mpRef.current = await import('@mediapipe/tasks-vision'));
+            const filesetResolver = await mp.FilesetResolver.forVisionTasks(
                 "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
             );
 
             // Try GPU first, fallback to CPU on mobile
             let landmarker: FaceLandmarker | null = null;
             try {
-                landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+                landmarker = await mp.FaceLandmarker.createFromOptions(filesetResolver, {
                     baseOptions: {
                         modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
                         delegate: "GPU"
@@ -128,7 +133,7 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
                 });
             } catch (gpuErr) {
                 console.warn('GPU delegate failed, falling back to CPU:', gpuErr);
-                landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+                landmarker = await mp.FaceLandmarker.createFromOptions(filesetResolver, {
                     baseOptions: {
                         modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
                         delegate: "CPU"
@@ -313,9 +318,17 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
         }
     }, [predictWebcam]);
 
-    // ─── Initialize FaceLandmarker on mount ───
+    // ─── Initialize MediaPipe lazily, only the first time the feature is enabled ───
+    // Avoids downloading the tasks-vision WASM + face model on every surah page visit.
+    const initStartedRef = useRef(false);
     useEffect(() => {
+        if (!enabled || initStartedRef.current) return;
+        initStartedRef.current = true;
         initializeFaceLandmarker();
+    }, [enabled, initializeFaceLandmarker]);
+
+    // ─── Cleanup face landmarker/camera on unmount ───
+    useEffect(() => {
         return () => {
             if (streamRef.current) {
                 streamRef.current.getTracks().forEach(track => track.stop());
@@ -328,8 +341,8 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
             if (faceLostTimerRef.current !== null) {
                 clearTimeout(faceLostTimerRef.current);
             }
-        }
-    }, [initializeFaceLandmarker]);
+        };
+    }, []);
 
     // ─── Start/Stop camera based on enabled + isReady ───
     // Dependencies: only isReady and enabled (both primitive values).
