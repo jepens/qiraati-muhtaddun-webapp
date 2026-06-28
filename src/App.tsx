@@ -34,7 +34,15 @@ const DoaDetail = React.lazy(() => import('@/pages/DoaDetail'));
 const AIChat = React.lazy(() => import('@/pages/AIChat'));
 const Bookmark = React.lazy(() => import('@/pages/Bookmark'));
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 1000 * 60 * 5, // 5 min — avoid refetching server state on every mount
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 function App() {
   return (
