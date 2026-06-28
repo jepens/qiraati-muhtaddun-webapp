@@ -1,4 +1,31 @@
 services:
+  # Reverse proxy + automatic HTTPS (Let's Encrypt).
+  # - Set DOMAIN=your-domain.com in .env  -> Caddy auto-provisions a TLS cert and serves HTTPS on 443.
+  # - Leave DOMAIN unset                  -> Caddy serves plain HTTP on :80 (fine for testing on a bare IP).
+  # This is the single internet-facing entrypoint; the app containers below stay internal.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      qiraati-webapp:
+        condition: service_healthy
+    networks:
+      - qiraati-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "3"
+
   qiraati-webapp:
     build:
       context: .
@@ -7,6 +34,7 @@ services:
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
         VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
 
+    # Internal only: reached by Caddy over the bridge network on port 8080.
     expose:
       - "8080"
     environment:
@@ -23,14 +51,15 @@ services:
       retries: 3
       start_period: 40s
     depends_on:
-      - qiraati-api
+      qiraati-api:
+        condition: service_healthy
     deploy:
       resources:
         limits:
           memory: 512M
           cpus: '0.5'
         reservations:
-          memory: 256M
+          memory: 128M
           cpus: '0.25'
     logging:
       driver: "json-file"
@@ -38,7 +67,8 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Backend API (uncomment jika diperlukan)
+  # Required backend API: proxies equran.id for Quran / prayer-times / doa.
+  # nginx (in qiraati-webapp) forwards /api/* here. Do NOT remove — it is not optional.
   qiraati-api:
     build:
       context: ./backend-example
@@ -51,6 +81,12 @@ services:
     restart: unless-stopped
     networks:
       - qiraati-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:3001/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     deploy:
       resources:
         limits:
@@ -61,27 +97,13 @@ services:
       options:
         max-size: "5m"
         max-file: "3"
-  # Nginx Reverse Proxy (uncomment jika ingin menggunakan)
-  # nginx-proxy:
-  #   image: nginx:alpine
-  #   container_name: nginx-proxy
-  #   ports:
-  #     - "80:80"
-  #     - "443:443"
-  #   volumes:
-  #     - ./nginx-proxy.conf:/etc/nginx/conf.d/default.conf
-  #     - ./ssl-certs:/etc/nginx/ssl:ro
-  #   depends_on:
-  #     - qiraati-webapp
-  #   restart: unless-stopped
-  #   networks:
-  #     - qiraati-network
 
 networks:
   qiraati-network:
     driver: bridge
 
-# Volumes untuk data persistence (jika diperlukan)
-# volumes:
-#   qiraati-data:
-#     driver: local 
+volumes:
+  caddy_data:
+    driver: local
+  caddy_config:
+    driver: local

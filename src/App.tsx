@@ -11,6 +11,7 @@ import { GalleryProvider } from '@/providers/gallery-provider';
 import { SmartReaderProvider } from '@/providers/SmartReaderContext';
 import LoadingFallback from '@/components/LoadingFallback';
 import { PWAPrompt } from '@/components/PWAPrompt';
+import ErrorBoundary from '@/components/ErrorBoundary';
 
 // Lazy load pages
 const Homepage = React.lazy(() => import('@/pages/Homepage'));
@@ -43,6 +44,7 @@ function App() {
           <ActivitiesProvider>
             <GalleryProvider>
               <SmartReaderProvider>
+                <ErrorBoundary>
                 <Suspense fallback={<LoadingFallback />}>
                   <Routes>
                     <Route element={<Layout />}>
@@ -77,6 +79,7 @@ function App() {
                     />
                   </Routes>
                 </Suspense>
+                </ErrorBoundary>
                 <PWAPrompt />
                 <Toaster />
                 <RadixToaster />

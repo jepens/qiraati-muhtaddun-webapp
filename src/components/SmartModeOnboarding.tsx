@@ -52,7 +52,7 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
         try {
             // navigator.permissions.query may not be supported in all browsers
             if (navigator.permissions?.query) {
-                const result = await navigator.permissions.query({ name: 'camera' } as Parameters<typeof navigator.permissions.query>[0]);
+                const result = await navigator.permissions.query({ name: 'camera' as PermissionName });
                 if (result.state === 'granted') {
                     setCameraStatus('granted');
                 } else if (result.state === 'denied') {

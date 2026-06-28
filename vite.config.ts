@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
@@ -8,7 +8,18 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  // Derive the Supabase host from env so the PWA runtime-cache rule tracks the
+  // configured project automatically (no hardcoded project ref to update on switch).
+  const env = loadEnv(mode, process.cwd(), "");
+  const supabaseHost = (() => {
+    try { return new URL(env.VITE_SUPABASE_URL).host; } catch { return ""; }
+  })();
+  const supabaseCachePattern = supabaseHost
+    ? new RegExp(`^https://${supabaseHost.replace(/[.]/g, "\\.")}/.*`, "i")
+    : /^https:\/\/[a-z0-9-]+\.supabase\.co\/.*/i;
+
+  return {
   server: {
     host: "::",
     port: 8080,
@@ -17,6 +28,13 @@ export default defineConfig(({ mode }) => ({
         target: 'https://equran.id/api/v2',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/equran-api/, ''),
+        secure: true,
+      },
+      // Vector-search (RAG) endpoint for the AI chat — proxied to avoid CORS preflight.
+      '/equran-vector': {
+        target: 'https://equran.id/api/vector',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/equran-vector/, ''),
         secure: true,
       },
     },
@@ -52,7 +70,7 @@ export default defineConfig(({ mode }) => ({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/vqrtwwberevzvxmcycij\.supabase\.co\/.*/i,
+            urlPattern: supabaseCachePattern,
             handler: 'NetworkFirst',
             options: {
               cacheName: 'supabase-cache',
@@ -169,4 +187,5 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-}));
+  };
+});
