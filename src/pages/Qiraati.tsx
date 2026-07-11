@@ -11,6 +11,7 @@ import { useVoice } from '@/hooks/useVoice';
 import { useVectorSearch, VectorSearchResult } from '@/hooks/useVectorSearch';
 import { useFuseSearch } from '@/hooks/useFuseSearch';
 import { parseVoiceCommand, removePrefixes } from '@/utils/voiceCommandUtils';
+import ReadingProgressWidget from '@/components/ReadingProgressWidget';
 import type { Surat } from '@/types/quran';
 import {
   Dialog,
@@ -316,6 +317,9 @@ const Qiraati: React.FC = () => {
       </div>
 
       <div className="container mx-auto px-4 pb-12">
+        {/* ── Progress Baca Widget (login-only) ── */}
+        <ReadingProgressWidget />
+
         {/* ── Random Ayat Widget ── */}
         {!randomLoading && randomAyat && (
           <div className="mb-8 relative overflow-hidden rounded-2xl border border-border/30 bg-gradient-to-br from-emerald-950/40 via-card to-card p-6 md:p-8">

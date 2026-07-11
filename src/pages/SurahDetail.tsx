@@ -32,6 +32,7 @@ import {
 } from '@/hooks/useQuran';
 import { useBookmarks } from '@/hooks/useBookmarks';
 import { useLastRead } from '@/hooks/useLastRead';
+import { useReadingTracker } from '@/hooks/useReadingTracker';
 import { useFaceScroll } from '@/hooks/useFaceScroll';
 import { useHandGesture } from '@/hooks/useHandGesture';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -64,6 +65,21 @@ const SurahDetail: React.FC = () => {
   const { isBookmarked, toggleBookmark } = useBookmarks();
   const { updateLastRead } = useLastRead();
 
+  // Refs
+  const ayatListRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const ayatAudioRefs = useRef<Record<number, HTMLAudioElement>>({});
+  const tafsirContentRef = useRef<HTMLDivElement>(null);
+
+  // Auto-tracking bacaan (streak, khatam, last-read saat scroll)
+  const { trackAyat } = useReadingTracker({
+    containerRef: ayatListRef,
+    suratNomor: surahData?.nomor,
+    suratNama: surahData?.namaLatin,
+    enabled: !loading && !!surahData,
+    onLastRead: updateLastRead,
+  });
+
 
 
   // UI State
@@ -85,12 +101,6 @@ const SurahDetail: React.FC = () => {
   const { isSmartMode, setIsSmartMode, gestureType, setGestureType } = useSmartReader();
   const isMobile = useIsMobile();
   const searchWidgetRef = useRef<SearchWidgetHandle>(null);
-
-  // Refs
-  const ayatListRef = useRef<HTMLDivElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const ayatAudioRefs = useRef<Record<number, HTMLAudioElement>>({});
-  const tafsirContentRef = useRef<HTMLDivElement>(null);
 
   // Qari map for display
   const qariMap = useMemo(() => {
@@ -217,10 +227,8 @@ const SurahDetail: React.FC = () => {
           ayatAudio.play().catch(console.error);
           setPlayingAyat(ayatNumber);
           ayatAudio.onended = () => setPlayingAyat(null);
-          // Track last read position
-          if (surahData) {
-            updateLastRead(surahData.nomor, surahData.namaLatin, ayatNumber);
-          }
+          // Catat sebagai dibaca + update last read
+          trackAyat(ayatNumber);
         }
       } catch (e: any) {
         console.error('Error playing ayat:', e);
@@ -231,7 +239,7 @@ const SurahDetail: React.FC = () => {
         });
       }
     }
-  }, [surahData, nomor, playingAyat, selectedQari, getAudioAyat, updateLastRead, toast]);
+  }, [surahData, nomor, playingAyat, selectedQari, getAudioAyat, trackAyat, toast]);
 
   // ─── Stop all audio ───
   const stopAllAudio = useCallback(() => {
