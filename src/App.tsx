@@ -31,8 +31,8 @@ const Login = React.lazy(() => import('@/pages/Login'));
 const Dashboard = React.lazy(() => import('@/pages/admin/Dashboard'));
 const Doa = React.lazy(() => import('@/pages/Doa'));
 const DoaDetail = React.lazy(() => import('@/pages/DoaDetail'));
-const AIChat = React.lazy(() => import('@/pages/AIChat'));
 const Bookmark = React.lazy(() => import('@/pages/Bookmark'));
+const ProgressPage = React.lazy(() => import('@/pages/Progress'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -72,8 +72,8 @@ function App() {
                       <Route path="/login" element={<Login />} />
                       <Route path="/doa" element={<Doa />} />
                       <Route path="/doa/:id" element={<DoaDetail />} />
-                      <Route path="/ai-chat" element={<AIChat />} />
                       <Route path="/bookmark" element={<Bookmark />} />
+                      <Route path="/progress" element={<ProgressPage />} />
                       <Route path="*" element={<NotFound />} />
                     </Route>
                     {/* Admin routes — outside Layout to use its own sidebar layout */}

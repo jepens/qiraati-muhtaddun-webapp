@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, BookOpen, Clock, Users, Info, Image, LogIn, Gamepad2, Heart, Sparkles, LogOut, Bookmark, LayoutDashboard } from 'lucide-react';
+import { Home, BookOpen, Clock, Users, Info, Image, LogIn, Gamepad2, Heart, LogOut, Bookmark, LayoutDashboard, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import {
@@ -22,8 +22,6 @@ const navigationItems = [
   { name: 'Kegiatan', path: '/kegiatan', icon: Users },
   { name: 'Galeri', path: '/galeri', icon: Image },
   { name: 'Tentang Kami', path: '/tentang-kami', icon: Info },
-  { name: 'AI Chat', path: '/ai-chat', icon: Sparkles },
-
 ];
 
 export const Navbar = () => {
@@ -109,6 +107,12 @@ const AuthButtons = () => {
             <Link to="/bookmark">
               <Bookmark className="mr-2 h-4 w-4" />
               <span>Bookmark</span>
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild className="cursor-pointer">
+            <Link to="/progress">
+              <TrendingUp className="mr-2 h-4 w-4" />
+              <span>Progress Baca</span>
             </Link>
           </DropdownMenuItem>
           {isAdmin && (

@@ -30,7 +30,8 @@ export default defineConfig(({ mode }) => {
         rewrite: (path) => path.replace(/^\/equran-api/, ''),
         secure: true,
       },
-      // Vector-search (RAG) endpoint for the AI chat — proxied to avoid CORS preflight.
+      // Semantic ayat search endpoint (useVectorSearch: Qiraati page + SearchWidget) —
+      // proxied to avoid CORS preflight.
       '/equran-vector': {
         target: 'https://equran.id/api/vector',
         changeOrigin: true,

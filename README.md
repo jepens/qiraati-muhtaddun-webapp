@@ -1,12 +1,12 @@
 # Masjid Al-Muhtaddun & Qiraati
 
 Website resmi Masjid Al-Muhtaddun sekaligus aplikasi **Qiraati** untuk membaca Al-Qur'an, tafsir,
-doa, jadwal sholat, galeri, game hafalan, dan AI chat Islami (RAG + Gemini).
+doa, jadwal sholat, galeri, dan game hafalan.
 
 ## Stack
 
 - **Frontend:** Vite + React 18 + TypeScript, shadcn/ui (Radix) + Tailwind, React Router v6, TanStack Query. PWA (vite-plugin-pwa).
-- **Backend:** Supabase (Auth, Postgres + RLS, Storage) + 1 Edge Function `ask-gemini` (Google Gemini).
+- **Backend:** Supabase (Auth, Postgres + RLS, Storage).
 - **API proxy:** service Express kecil (`backend-example/`, container `qiraati-api`) yang mem-proxy data Al-Qur'an / jadwal sholat / doa dari [equran.id](https://equran.id).
 - **Deploy:** Docker Compose — Caddy (reverse proxy + HTTPS otomatis) → nginx (serve SPA + proxy `/api`, `/equran-api`, `/equran-vector`) → qiraati-api.
 
@@ -50,8 +50,6 @@ supabase db push
 > operasi tulis konten (homepage, kegiatan, galeri, profil, dll.) hanya untuk admin (`is_admin()`).
 > Gerbang admin di sisi React (`AdminRoute`) **bukan** batas keamanan — RLS-lah yang menegakkannya.
 
-Edge Function `ask-gemini` butuh secret `GEMINI_API_KEY` (set di dashboard Supabase, **bukan** di `.env` frontend).
-
 ## Struktur singkat
 
 ```
@@ -59,8 +57,8 @@ src/
   pages/        rute halaman (lazy-loaded)
   components/   UI (ui/ = shadcn) + admin/
   providers/    + contexts/ + hooks/   state & data
-  services/     integrasi equran / gemini
+  services/     integrasi equran
   lib/          supabase client, config, utils
-supabase/       migrations + functions/ask-gemini
+supabase/       migrations
 backend-example/ Express proxy equran.id (container qiraati-api)
 ```
