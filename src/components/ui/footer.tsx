@@ -4,6 +4,7 @@ import {
   Heart,
   MapPin,
   Mail,
+  Phone,
   Facebook,
   Instagram,
   Youtube,
@@ -13,6 +14,14 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { AboutContent } from '@/types/database.types';
+
+// Akun media sosial resmi masjid. Ikon hanya ditampilkan bila URL-nya diisi, supaya
+// tidak ada ikon yang diklik tetapi tidak menuju ke mana pun.
+const SOCIAL_LINKS = [
+  { label: 'Facebook', icon: Facebook, url: '' },
+  { label: 'Instagram', icon: Instagram, url: '' },
+  { label: 'YouTube', icon: Youtube, url: '' },
+].filter(link => link.url);
 
 export const Footer = () => {
   const currentYear = new Date().getFullYear();
@@ -114,10 +123,18 @@ export const Footer = () => {
               </li>
               <li>
                 <div className="text-slate-400 flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-primary shrink-0" />
-                  <span>{content?.email || '(021) 87703384'}</span>
+                  <Phone className="w-4 h-4 text-primary shrink-0" />
+                  <span>{content?.phone || '(021) 87703384'}</span>
                 </div>
               </li>
+              {content?.email && (
+                <li>
+                  <div className="text-slate-400 flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-primary shrink-0" />
+                    <span>{content.email}</span>
+                  </div>
+                </li>
+              )}
               <li>
                 <Link to="/tentang-kami" className="text-slate-400 hover:text-primary transition-colors flex items-center gap-2">
                   <span>Tentang Kami</span>
@@ -145,20 +162,25 @@ export const Footer = () => {
                 </a>
               </li>
             </ul>
-            <div className="mt-6">
-              <p className="text-sm text-slate-500 mb-2">Social Media</p>
-              <div className="flex gap-3">
-                <a href="#" className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:bg-primary hover:text-white transition-all">
-                  <Facebook className="w-4 h-4" />
-                </a>
-                <a href="#" className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:bg-primary hover:text-white transition-all">
-                  <Instagram className="w-4 h-4" />
-                </a>
-                <a href="#" className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:bg-primary hover:text-white transition-all">
-                  <Youtube className="w-4 h-4" />
-                </a>
+            {SOCIAL_LINKS.length > 0 && (
+              <div className="mt-6">
+                <p className="text-sm text-slate-500 mb-2">Media Sosial</p>
+                <div className="flex gap-3">
+                  {SOCIAL_LINKS.map(({ label, icon: Icon, url }) => (
+                    <a
+                      key={label}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={label}
+                      className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:bg-primary hover:text-white transition-all"
+                    >
+                      <Icon className="w-4 h-4" />
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
