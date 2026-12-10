@@ -11,6 +11,11 @@ import type {
 
 type SuratNav = SuratDetail | null;
 
+// Satu array kosong yang sama untuk setiap render. `data ?? []` membuat array baru tiap
+// render, dan komponen yang menaruh daftar surat di dependensi efeknya (halaman Qiraati
+// menyalinnya ke state) lalu render ulang tanpa henti selama daftar masih dimuat.
+const NO_SURAHS: Surat[] = [];
+
 // ─── Core: Get All Surat ───
 export function useSurahList() {
   const { toast } = useToast();
@@ -34,7 +39,7 @@ export function useSurahList() {
     });
   }, [isError, error, toast]);
 
-  return { surahs: data ?? [], loading: isLoading };
+  return { surahs: data ?? NO_SURAHS, loading: isLoading };
 }
 
 // ─── Core: Get Surat Detail ───
