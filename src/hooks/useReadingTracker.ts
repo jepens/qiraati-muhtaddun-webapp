@@ -15,9 +15,29 @@ const KHATAM_GAP_TOLERANCE = 40;
 /** Throttle update last-read dari scroll. */
 const LAST_READ_THROTTLE_MS = 5_000;
 
+/** Observer dipanggil tiap kelipatan 5% supaya ayat yang sangat panjang tetap terpantau. */
+const VISIBILITY_THRESHOLDS = Array.from({ length: 21 }, (_, i) => i / 20);
+
+/**
+ * Ayat dianggap sedang dibaca bila separuhnya terlihat, atau, untuk ayat yang lebih
+ * tinggi dari layar (separuhnya tidak akan pernah muat), bila ia mengisi separuh layar.
+ */
+const isVisibleEnough = (entry: IntersectionObserverEntry): boolean => {
+    if (!entry.isIntersecting) return false;
+    if (entry.intersectionRatio >= 0.5) return true;
+    const rootHeight = entry.rootBounds?.height ?? window.innerHeight;
+    return entry.intersectionRect.height >= rootHeight * 0.5;
+};
+
 interface UseReadingTrackerOptions {
-    /** Kontainer scroll yang memuat elemen [data-ayat-number]. */
+    /** Elemen yang memuat semua elemen [data-ayat-number]. */
     containerRef: React.RefObject<HTMLElement | null>;
+    /**
+     * true bila halaman (viewport) yang menggulung; false bila `containerRef` sendiri
+     * yang menggulung. Tanpa ini kontainer yang tidak menggulung akan menganggap semua
+     * ayat di dalamnya "terlihat" dan menandai satu surat penuh sebagai sudah dibaca.
+     */
+    viewportRoot?: boolean;
     suratNomor?: number;
     suratNama?: string;
     enabled: boolean;
@@ -34,6 +54,7 @@ interface UseReadingTrackerOptions {
  */
 export function useReadingTracker({
     containerRef,
+    viewportRoot = false,
     suratNomor,
     suratNama,
     enabled,
@@ -178,7 +199,7 @@ export function useReadingTracker({
             (entries) => {
                 for (const entry of entries) {
                     const existing = timers.get(entry.target);
-                    if (entry.isIntersecting) {
+                    if (isVisibleEnough(entry)) {
                         if (existing) continue;
                         const num = Number(
                             (entry.target as HTMLElement).dataset.ayatNumber,
@@ -197,7 +218,7 @@ export function useReadingTracker({
                     }
                 }
             },
-            { root: container, threshold: 0.5 },
+            { root: viewportRoot ? null : container, threshold: VISIBILITY_THRESHOLDS },
         );
 
         container
@@ -208,7 +229,7 @@ export function useReadingTracker({
             timers.forEach((t) => window.clearTimeout(t));
             observer.disconnect();
         };
-    }, [enabled, user, suratNomor, containerRef, markRead]);
+    }, [enabled, user, suratNomor, containerRef, viewportRoot, markRead]);
 
     // ── Flush berkala + saat tab disembunyikan + saat unmount ──
     useEffect(() => {

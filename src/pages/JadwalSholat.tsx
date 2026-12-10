@@ -23,16 +23,12 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { getProvinces, getCities, getPrayerSchedule, PrayerSchedule } from '@/services/prayerTimeService';
+import { CITY_STORAGE_KEY, MOSQUE_CITY, MOSQUE_PROVINCE, PROVINCE_STORAGE_KEY } from '@/lib/prayerTimes';
 
 const MONTHS = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
   "Juli", "Agustus", "September", "Oktober", "November", "Desember"
 ];
-
-// Lokasi Masjid Al-Muhtaddun (Ciracas, Jakarta Timur). API jadwal shalat equran.id
-// hanya menyediakan satu entri "Kota Jakarta" untuk seluruh daratan DKI Jakarta.
-const MOSQUE_PROVINCE = 'DKI Jakarta';
-const MOSQUE_CITY = 'Kota Jakarta';
 
 const JadwalSholat: React.FC = () => {
   const { toast } = useToast();
@@ -55,8 +51,8 @@ const JadwalSholat: React.FC = () => {
 
   // Load saved location from local storage on mount
   useEffect(() => {
-    const savedProvince = localStorage.getItem('jadwal_sholat_province');
-    const savedCity = localStorage.getItem('jadwal_sholat_city');
+    const savedProvince = localStorage.getItem(PROVINCE_STORAGE_KEY);
+    const savedCity = localStorage.getItem(CITY_STORAGE_KEY);
 
     // Fetch provinces first
     const fetchProvinces = async () => {
@@ -88,8 +84,8 @@ const JadwalSholat: React.FC = () => {
   const handleProvinceChange = async (province: string) => {
     setSelectedProvince(province);
     setSelectedCity('');
-    localStorage.setItem('jadwal_sholat_province', province);
-    localStorage.removeItem('jadwal_sholat_city');
+    localStorage.setItem(PROVINCE_STORAGE_KEY, province);
+    localStorage.removeItem(CITY_STORAGE_KEY);
 
     const data = await getCities(province);
     setCities(data);
@@ -97,7 +93,7 @@ const JadwalSholat: React.FC = () => {
 
   const handleCityChange = (city: string) => {
     setSelectedCity(city);
-    localStorage.setItem('jadwal_sholat_city', city);
+    localStorage.setItem(CITY_STORAGE_KEY, city);
   };
 
   // Fetch Schedule

@@ -1,9 +1,8 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
-  ArrowLeft, Play, Pause, Plus, Minus, X,
-  ScrollText, FastForward, ScanFace, Hand, Bookmark, BookmarkCheck,
-  BookOpenText, Copy, Share2, ChevronLeft, ChevronRight,
+  AArrowDown, AArrowUp, ArrowLeft, BookOpenText, ChevronDown, ChevronLeft, ChevronRight,
+  FastForward, Hand, Pause, Play, ScanFace, ScrollText, Settings2, Square, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -33,6 +32,7 @@ import {
 import { useBookmarks } from '@/hooks/useBookmarks';
 import { useLastRead } from '@/hooks/useLastRead';
 import { useReadingTracker } from '@/hooks/useReadingTracker';
+import { useAyatAudio } from '@/hooks/useAyatAudio';
 import { useFaceScroll } from '@/hooks/useFaceScroll';
 import { useHandGesture } from '@/hooks/useHandGesture';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -43,10 +43,44 @@ import SmartModeOnboarding from '@/components/SmartModeOnboarding';
 import SearchWidget, { type SearchWidgetHandle } from '@/components/SearchWidget';
 import { useSmartReader } from '@/providers/SmartReaderHooks';
 import SurahSidebar from '@/components/SurahSidebar';
+import { AyatCard } from '@/components/quran/AyatCard';
+import type { AyatText } from '@/components/quran/AyatCard';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import {
+  READER_FONT_SIZES,
+  loadAutoContinue,
+  loadFontSize,
+  saveAutoContinue,
+  saveFontSize,
+} from '@/lib/readerSettings';
+import type { ReaderFontSize } from '@/lib/readerSettings';
 
 const scrollSpeeds = { slow: 80, medium: 40, fast: 20 };
-const fontSizes = { sm: '1rem', md: '1.25rem', lg: '1.5rem', xl: '2rem' };
+type ScrollSpeed = keyof typeof scrollSpeeds;
+const SCROLL_SPEED_ORDER: ScrollSpeed[] = ['slow', 'medium', 'fast'];
+const SCROLL_SPEED_LABEL: Record<ScrollSpeed, string> = { slow: 'Lambat', medium: 'Sedang', fast: 'Cepat' };
+
+/** Tinggi bilah lengket di atas daftar ayat; ayat di baliknya tidak dihitung "terlihat". */
+const STICKY_BAR_OFFSET = 64;
+/** Tinggi header imersif di dalam kontainer gulir Smart Mode. */
+const SMART_HEADER_OFFSET = 48;
+
+/**
+ * Posisi baca: ayat teratas yang terlihat, dan bagian mana darinya yang ada di garis baca.
+ * Dipakai untuk mengembalikan posisi setelah tata letak berubah (ukuran huruf, Smart Mode).
+ */
+interface ReadingAnchor {
+  el: HTMLElement;
+  /** Untuk ayat yang awalnya sudah lewat di atas garis baca: pecahan tinggi ayat di garis itu. */
+  ratio: number | null;
+  /** Untuk ayat yang awalnya masih di bawah garis baca: jaraknya dari garis itu. */
+  offset: number;
+}
+
+/** Garis baca: tepat di bawah bilah lengket, atau di bawah header imersif saat daftar menggulung sendiri. */
+const getReadingLine = (list: HTMLElement, insideContainer: boolean): number =>
+  insideContainer ? list.getBoundingClientRect().top + SMART_HEADER_OFFSET : STICKY_BAR_OFFSET;
 
 const SurahDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -61,44 +95,56 @@ const SurahDetail: React.FC = () => {
   const { tafsirAyat, loading: tafsirLoading, fetchTafsirAyat, reset: resetTafsir } = useTafsirAyat();
   const nomor = id ? parseInt(id) : undefined;
   const { nextSurat, prevSurat } = useSurahNavigation(nomor);
-  const { getAudioFull, getAudioAyat } = useAudioUrls();
+  const { getAudioFull } = useAudioUrls();
   const { isBookmarked, toggleBookmark } = useBookmarks();
   const { updateLastRead } = useLastRead();
+  const { isSmartMode, setIsSmartMode, gestureType, setGestureType } = useSmartReader();
 
   // Refs
+  // Daftar ayat. Hanya di Smart Mode elemen ini menggulung sendiri; selain itu halaman yang menggulung.
   const ayatListRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const ayatAudioRefs = useRef<Record<number, HTMLAudioElement>>({});
+  const autoPlayTimerRef = useRef<number>();
   const tafsirContentRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const fontAnchorRef = useRef<ReadingAnchor | null>(null);
+  const modeAnchorRef = useRef<ReadingAnchor | null>(null);
 
   // Auto-tracking bacaan (streak, khatam, last-read saat scroll)
   const { trackAyat } = useReadingTracker({
     containerRef: ayatListRef,
+    viewportRoot: !isSmartMode,
     suratNomor: surahData?.nomor,
     suratNama: surahData?.namaLatin,
     enabled: !loading && !!surahData,
     onLastRead: updateLastRead,
   });
 
-
-
   // UI State
   const [isPlayingFull, setIsPlayingFull] = useState(false);
   const isPlayingFullRef = useRef(false);
-  const [playingAyat, setPlayingAyat] = useState<number | null>(null);
-  const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg' | 'xl'>('md');
+  const [fontSize, setFontSize] = useState<ReaderFontSize>(loadFontSize);
   const [isMuted] = useState(false);
   const [autoScroll, setAutoScroll] = useState(false);
-  const [scrollSpeed, setScrollSpeed] = useState<'slow' | 'medium' | 'fast'>('medium');
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const [scrollSpeed, setScrollSpeed] = useState<ScrollSpeed>('medium');
+  const [autoContinue, setAutoContinue] = useState(loadAutoContinue);
+  const [highlightedAyat, setHighlightedAyat] = useState<number | null>(null);
   const [showTransliteration, setShowTransliteration] = useState(true);
   const [showTranslation, setShowTranslation] = useState(true);
   const [selectedQari, setSelectedQari] = useState<string>('05'); // Default: Misyari Rasyid
+
+  // Audio per ayat. Ayat yang diputar ikut dicatat sebagai dibaca (+ update last read).
+  const { playingAyat, toggle: toggleAyatAudio, halt: haltAyatAudio } = useAyatAudio({
+    surahNumber: nomor,
+    ayatCount: surahData?.jumlahAyat,
+    qariId: selectedQari,
+    autoContinue,
+    onAyatStarted: trackAyat,
+  });
   const [tafsirModalOpen, setTafsirModalOpen] = useState(false);
   const [tafsirModalAyat, setTafsirModalAyat] = useState<number | null>(null);
   const [smartOnboardingOpen, setSmartOnboardingOpen] = useState(false);
   const [onboardingType, setOnboardingType] = useState<'head' | 'hand'>('head');
-  const { isSmartMode, setIsSmartMode, gestureType, setGestureType } = useSmartReader();
   const isMobile = useIsMobile();
   const searchWidgetRef = useRef<SearchWidgetHandle>(null);
 
@@ -117,27 +163,80 @@ const SurahDetail: React.FC = () => {
     return map;
   }, [qariList]);
 
-  // ─── Load/save font size ───
+  // ─── Simpan pengaturan baca ───
   useEffect(() => {
-    const saved = localStorage.getItem('qiraati-font-size') as typeof fontSize;
-    if (saved) setFontSize(saved);
-  }, []);
-  useEffect(() => {
-    localStorage.setItem('qiraati-font-size', fontSize);
+    saveFontSize(fontSize);
   }, [fontSize]);
-
-  // ─── Scroll progress ───
   useEffect(() => {
-    const container = ayatListRef.current;
-    if (!container) return;
-    const handleScroll = () => {
-      const scrollTop = container.scrollTop;
-      const scrollHeight = container.scrollHeight - container.clientHeight;
-      setScrollProgress(scrollHeight > 0 ? (scrollTop / scrollHeight) * 100 : 0);
-    };
-    container.addEventListener('scroll', handleScroll);
-    return () => container.removeEventListener('scroll', handleScroll);
+    saveAutoContinue(autoContinue);
+  }, [autoContinue]);
+
+  // ─── Posisi gulir ───
+  /** `insideContainer`: true saat Smart Mode, yaitu ketika daftar ayat menggulung sendiri. */
+  const captureAnchor = useCallback((insideContainer: boolean): ReadingAnchor | null => {
+    const list = ayatListRef.current;
+    if (!list) return null;
+    const line = getReadingLine(list, insideContainer);
+    // Ayat yang tinggal menyisakan beberapa piksel di tepi atas tidak dianggap sedang dibaca.
+    const el = Array.from(list.querySelectorAll<HTMLElement>('[data-ayat-number]')).find(
+      (item) => item.getBoundingClientRect().bottom > line + 24
+    );
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return rect.top < line && rect.height > 0
+      ? { el, ratio: (line - rect.top) / rect.height, offset: 0 }
+      : { el, ratio: null, offset: rect.top - line };
   }, []);
+
+  const restoreAnchor = useCallback((anchor: ReadingAnchor | null, insideContainer: boolean) => {
+    const list = ayatListRef.current;
+    if (!anchor || !list || !anchor.el.isConnected) return;
+    const line = getReadingLine(list, insideContainer);
+    const rect = anchor.el.getBoundingClientRect();
+    const targetTop = anchor.ratio === null ? line + anchor.offset : line - anchor.ratio * rect.height;
+    const delta = rect.top - targetTop;
+    if (Math.abs(delta) < 1) return;
+    (insideContainer ? list : window).scrollBy({ top: delta, behavior: 'instant' });
+  }, []);
+
+  const scrollAyatIntoView = useCallback((ayatNumber: number, behavior: ScrollBehavior) => {
+    const el = document.getElementById(`ayat-${ayatNumber}`);
+    if (!el) return;
+    // Ayat yang lebih tinggi dari layar digulir ke awalnya; kalau dipusatkan, awalnya tidak terlihat.
+    const isTall = el.getBoundingClientRect().height > window.innerHeight * 0.7;
+    el.scrollIntoView({ behavior, block: isTall ? 'start' : 'center' });
+  }, []);
+
+  // ─── Scroll progress (bilah tipis di bawah bilah atas) ───
+  // Lebarnya diubah langsung lewat ref: menyimpan progres di state akan merender ulang
+  // seluruh daftar ayat pada setiap frame gulir.
+  useEffect(() => {
+    if (isSmartMode || !surahData) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const list = ayatListRef.current;
+      const bar = progressBarRef.current;
+      if (!list || !bar) return;
+      const rect = list.getBoundingClientRect();
+      const total = rect.height - window.innerHeight;
+      const progress = total > 0
+        ? Math.min(1, Math.max(0, -rect.top / total))
+        : rect.bottom <= window.innerHeight ? 1 : 0;
+      bar.style.transform = `scaleX(${progress})`;
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [isSmartMode, surahData]);
 
   // ─── Auto scroll ───
   useEffect(() => {
@@ -146,17 +245,53 @@ const SurahDetail: React.FC = () => {
     if (!container) return;
     let timer: number;
     const step = () => {
-      if (!autoScroll) return;
-      if (container.scrollTop + container.clientHeight >= container.scrollHeight) {
-        setAutoScroll(false);
-        return;
+      if (isSmartMode) {
+        if (container.scrollTop + container.clientHeight >= container.scrollHeight - 1) {
+          setAutoScroll(false);
+          return;
+        }
+        container.scrollTop += 1;
+      } else {
+        // Berhenti di akhir daftar ayat, bukan di akhir halaman (footer).
+        if (container.getBoundingClientRect().bottom <= window.innerHeight) {
+          setAutoScroll(false);
+          return;
+        }
+        window.scrollBy(0, 1);
       }
-      container.scrollTop += 1;
       timer = window.setTimeout(step, scrollSpeeds[scrollSpeed]);
     };
     timer = window.setTimeout(step, scrollSpeeds[scrollSpeed]);
     return () => clearTimeout(timer);
-  }, [autoScroll, scrollSpeed]);
+  }, [autoScroll, scrollSpeed, isSmartMode]);
+
+  // ─── Audio: Per Ayat ───
+  /** Putar ayat; bila ayat itu sedang diputar, jeda. Setelah selesai lanjut ke ayat berikutnya. */
+  const playAyat = useCallback((ayatNumber: number) => {
+    if (!surahData || !nomor) return;
+
+    // ─── Validate ayat number range ───
+    if (ayatNumber < 1 || ayatNumber > surahData.jumlahAyat) {
+      toast({
+        variant: 'destructive',
+        title: 'Ayat Tidak Ditemukan',
+        description: `Surat ${surahData.namaLatin} hanya memiliki ${surahData.jumlahAyat} ayat. Ayat ${ayatNumber} tidak tersedia.`,
+      });
+      return;
+    }
+
+    // Stop full surah
+    if (audioRef.current && isPlayingFullRef.current) {
+      audioRef.current.pause();
+      setIsPlayingFull(false);
+      isPlayingFullRef.current = false;
+    }
+
+    toggleAyatAudio(ayatNumber);
+  }, [surahData, nomor, toggleAyatAudio, toast]);
+
+  const playAyatRef = useRef(playAyat);
+  useEffect(() => { playAyatRef.current = playAyat; }, [playAyat]);
 
   // ─── Audio: Full Surah ───
   const playFullSurah = useCallback(async () => {
@@ -177,69 +312,12 @@ const SurahDetail: React.FC = () => {
         audioRef.current.play().catch(console.error);
         setIsPlayingFull(true);
         isPlayingFullRef.current = true;
-        setPlayingAyat(null);
-        Object.values(ayatAudioRefs.current).forEach((a) => a.pause());
+        haltAyatAudio();
       }
     } catch (e) {
       console.error('Error playing full surah:', e);
     }
-  }, [surahData, nomor, selectedQari, getAudioFull]);
-
-  // ─── Audio: Per Ayat ───
-  const playAyat = useCallback(async (ayatNumber: number) => {
-    if (!surahData || !nomor) return;
-
-    // ─── Validate ayat number range ───
-    if (ayatNumber < 1 || ayatNumber > surahData.jumlahAyat) {
-      toast({
-        variant: 'destructive',
-        title: 'Ayat Tidak Ditemukan',
-        description: `Surat ${surahData.namaLatin} hanya memiliki ${surahData.jumlahAyat} ayat. Ayat ${ayatNumber} tidak tersedia.`,
-      });
-      return;
-    }
-
-    // Stop full surah
-    if (audioRef.current && isPlayingFullRef.current) {
-      audioRef.current.pause();
-      setIsPlayingFull(false);
-      isPlayingFullRef.current = false;
-    }
-
-    // Stop other ayat
-    Object.entries(ayatAudioRefs.current).forEach(([num, audio]) => {
-      if (parseInt(num) !== ayatNumber) audio.pause();
-    });
-
-    if (!ayatAudioRefs.current[ayatNumber]) {
-      ayatAudioRefs.current[ayatNumber] = new Audio();
-    }
-    const ayatAudio = ayatAudioRefs.current[ayatNumber];
-
-    if (playingAyat === ayatNumber) {
-      ayatAudio.pause();
-      setPlayingAyat(null);
-    } else {
-      try {
-        const url = await getAudioAyat(nomor, ayatNumber, selectedQari);
-        if (url) {
-          ayatAudio.src = url;
-          ayatAudio.play().catch(console.error);
-          setPlayingAyat(ayatNumber);
-          ayatAudio.onended = () => setPlayingAyat(null);
-          // Catat sebagai dibaca + update last read
-          trackAyat(ayatNumber);
-        }
-      } catch (e: any) {
-        console.error('Error playing ayat:', e);
-        toast({
-          variant: 'destructive',
-          title: 'Gagal Memutar Audio',
-          description: e?.message || 'Terjadi kesalahan saat memutar audio ayat.',
-        });
-      }
-    }
-  }, [surahData, nomor, playingAyat, selectedQari, getAudioAyat, trackAyat, toast]);
+  }, [surahData, nomor, selectedQari, getAudioFull, haltAyatAudio]);
 
   // ─── Stop all audio ───
   const stopAllAudio = useCallback(() => {
@@ -248,43 +326,51 @@ const SurahDetail: React.FC = () => {
       setIsPlayingFull(false);
       isPlayingFullRef.current = false;
     }
-    setPlayingAyat(null);
-    Object.values(ayatAudioRefs.current).forEach((a) => {
-      a.pause();
-      a.currentTime = 0;
-    });
+    haltAyatAudio();
     setAutoScroll(false);
-  }, []);
+  }, [haltAyatAudio]);
 
+  // Pindah surat atau meninggalkan halaman: audio surat sebelumnya tidak boleh terus berjalan.
   useEffect(() => {
-    return () => stopAllAudio();
-  }, [stopAllAudio]);
+    return () => {
+      window.clearTimeout(autoPlayTimerRef.current);
+      stopAllAudio();
+    };
+  }, [nomor, stopAllAudio]);
 
   // ─── Auto-scroll to playing ayat ───
   useEffect(() => {
-    if (playingAyat === null) return;
-    const el = document.getElementById(`ayat-${playingAyat}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [playingAyat]);
+    if (playingAyat !== null) scrollAyatIntoView(playingAyat, 'smooth');
+  }, [playingAyat, scrollAyatIntoView]);
 
   // ─── Auto-play from navigation state ───
-  const lastProcessedState = useRef<any>(null);
+  const lastProcessedState = useRef<unknown>(null);
   useEffect(() => {
     if (loading || !surahData || !location.state) return;
     if (location.state === lastProcessedState.current) return;
     const state = location.state as { autoPlayAyat?: number };
-    if (state?.autoPlayAyat) {
+    const autoPlayAyat = state?.autoPlayAyat;
+    if (autoPlayAyat) {
       lastProcessedState.current = location.state;
-      setTimeout(() => {
-        playAyat(state.autoPlayAyat!);
-        const el = document.getElementById(`ayat-${state.autoPlayAyat}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      autoPlayTimerRef.current = window.setTimeout(() => {
+        playAyatRef.current(autoPlayAyat);
+        scrollAyatIntoView(autoPlayAyat, 'smooth');
         window.history.replaceState({}, document.title);
       }, 1000);
     }
-  }, [loading, surahData, location.state, playAyat]);
+  }, [loading, surahData, location.state, scrollAyatIntoView]);
+
+  // ─── Tautan #ayat-N (tombol Bagikan, halaman Bookmark) ───
+  useEffect(() => {
+    if (loading || !surahData) return;
+    const match = /^#ayat-(\d+)$/.exec(location.hash);
+    if (!match) return;
+    const ayatNumber = Number(match[1]);
+    scrollAyatIntoView(ayatNumber, 'auto');
+    setHighlightedAyat(ayatNumber);
+    const timer = window.setTimeout(() => setHighlightedAyat(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [loading, surahData, location.hash, scrollAyatIntoView]);
 
   // ─── Tafsir modal ───
   const openTafsir = useCallback(async (ayatNomor: number) => {
@@ -301,7 +387,7 @@ const SurahDetail: React.FC = () => {
   }, [resetTafsir]);
 
   // ─── Copy text ───
-  const copyAyat = useCallback((ayat: any) => {
+  const copyAyat = useCallback((ayat: AyatText) => {
     const text = `${ayat.teksArab}\n\n${ayat.teksLatin}\n\n${ayat.teksIndonesia}\n\n— ${surahData?.namaLatin} : ${ayat.nomorAyat}`;
     navigator.clipboard.writeText(text).then(() => {
       toast({ title: 'Berhasil Disalin', description: 'Teks ayat telah disalin ke clipboard.' });
@@ -311,7 +397,7 @@ const SurahDetail: React.FC = () => {
   }, [surahData, toast]);
 
   // ─── Share ───
-  const shareAyat = useCallback((ayat: any) => {
+  const shareAyat = useCallback((ayat: AyatText) => {
     const url = `${window.location.origin}/qiraati/surat/${nomor}#ayat-${ayat.nomorAyat}`;
     const text = `${surahData?.namaLatin} Ayat ${ayat.nomorAyat}\n\n${ayat.teksArab}\n\n${ayat.teksIndonesia}`;
 
@@ -324,21 +410,55 @@ const SurahDetail: React.FC = () => {
     }
   }, [nomor, surahData, toast]);
 
+  const handleToggleBookmark = useCallback((ayat: AyatText) => {
+    if (!surahData) return;
+    toggleBookmark(surahData.nomor, surahData.namaLatin, ayat.nomorAyat, ayat.teksArab);
+  }, [surahData, toggleBookmark]);
+
   // ─── Font size ───
-  const handleFontSizeChange = useCallback((newSize: typeof fontSize) => {
-    setFontSize(newSize);
-    if (ayatListRef.current) {
-      const scroll = ayatListRef.current.scrollTop;
-      requestAnimationFrame(() => {
-        if (ayatListRef.current) ayatListRef.current.scrollTop = scroll;
-      });
-    }
+  // Bagian yang sedang dibaca tetap di tempatnya saat ukuran huruf berubah.
+  const changeFontSize = useCallback((step: -1 | 1) => {
+    fontAnchorRef.current = captureAnchor(false);
+    setFontSize((current) => READER_FONT_SIZES[READER_FONT_SIZES.indexOf(current) + step] ?? current);
+  }, [captureAnchor]);
+
+  useLayoutEffect(() => {
+    const anchor = fontAnchorRef.current;
+    fontAnchorRef.current = null;
+    restoreAnchor(anchor, false);
+  }, [fontSize, restoreAnchor]);
+
+  const cycleScrollSpeed = useCallback(() => {
+    setScrollSpeed((current) => SCROLL_SPEED_ORDER[(SCROLL_SPEED_ORDER.indexOf(current) + 1) % SCROLL_SPEED_ORDER.length]);
   }, []);
+
+  const goToSurah = useCallback((target: number) => {
+    stopAllAudio();
+    navigate(`/qiraati/surat/${target}`);
+    // Smart Mode menggulung di dalam kontainer; gulir halaman dikembalikan ke atas oleh Layout.
+    if (ayatListRef.current) ayatListRef.current.scrollTop = 0;
+  }, [navigate, stopAllAudio]);
 
   // ─── Smart Reader ───
 
   const isHandMode = gestureType === 'hand';
   const isFaceMode = gestureType === 'head';
+
+  // Smart Mode memindahkan gulir dari halaman ke kontainer daftar ayat (dan sebaliknya),
+  // jadi posisi baca dicatat dulu lalu dikembalikan setelah tata letak berubah.
+  const switchSmartMode = useCallback((on: boolean) => {
+    modeAnchorRef.current = captureAnchor(isSmartMode);
+    setIsSmartMode(on);
+  }, [captureAnchor, isSmartMode, setIsSmartMode]);
+
+  useLayoutEffect(() => {
+    const anchor = modeAnchorRef.current;
+    modeAnchorRef.current = null;
+    if (!anchor) return;
+    // Di Smart Mode halaman sendiri tidak digulir: kontrol di atas, daftar ayat di bawahnya.
+    if (isSmartMode) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    restoreAnchor(anchor, isSmartMode);
+  }, [isSmartMode, restoreAnchor]);
 
   // ── Face scroll (mobile) ──
   const handleFaceScroll = useCallback((speed: number) => {
@@ -399,8 +519,7 @@ const SurahDetail: React.FC = () => {
   const activeReady = isHandMode ? isHandReady : isFaceReady;
   const activeError = isHandMode ? handError : faceError;
 
-
-
+  const isAudioActive = isPlayingFull || playingAyat !== null;
 
   return (
     <div className={`flex ${isSmartMode ? '' : 'min-h-screen'}`}>
@@ -409,17 +528,56 @@ const SurahDetail: React.FC = () => {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0">
-        {/* Back button — hidden in Smart Mode */}
+        {/* Bilah atas: kembali, nama surat, ukuran huruf — hidden in Smart Mode */}
         {!isSmartMode && (
-          <div className="sticky top-0 z-10 bg-background/80 backdrop-blur-sm border-b border-border/30 px-4 py-3">
-            <Button variant="ghost" size="sm" onClick={() => navigate('/qiraati')}>
-              <ArrowLeft className="w-4 h-4 mr-2" /> Kembali ke Beranda
-            </Button>
+          <div className="sticky top-0 z-10 border-b border-border/30 bg-background/95 backdrop-blur-sm">
+            <div className="flex h-14 items-center gap-1 px-1 sm:gap-2 sm:px-4">
+              <Button
+                variant="ghost"
+                className="h-11 shrink-0 px-3 hover:bg-secondary hover:text-foreground [&_svg]:size-5"
+                onClick={() => navigate('/qiraati')}
+                aria-label="Kembali ke daftar surat"
+              >
+                <ArrowLeft aria-hidden="true" />
+                <span className="hidden sm:inline">Daftar Surat</span>
+              </Button>
+              <p className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">
+                {surahData ? `${surahData.nomor}. ${surahData.namaLatin}` : ''}
+              </p>
+              <div role="group" aria-label="Ukuran huruf" className="flex shrink-0 items-center">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-11 w-11 hover:bg-secondary hover:text-foreground [&_svg]:size-5"
+                  onClick={() => changeFontSize(-1)}
+                  disabled={fontSize === READER_FONT_SIZES[0]}
+                  aria-label="Perkecil huruf"
+                  title="Perkecil huruf"
+                >
+                  <AArrowDown aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-11 w-11 hover:bg-secondary hover:text-foreground [&_svg]:size-5"
+                  onClick={() => changeFontSize(1)}
+                  disabled={fontSize === READER_FONT_SIZES[READER_FONT_SIZES.length - 1]}
+                  aria-label="Perbesar huruf"
+                  title="Perbesar huruf"
+                >
+                  <AArrowUp aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+            {/* Progres baca surat ini */}
+            <div aria-hidden="true" className="h-0.5 bg-border/30">
+              <div ref={progressBarRef} className="h-full origin-left scale-x-0 bg-emerald-500" />
+            </div>
           </div>
         )}
 
         {loading ? (
-          <div className="p-6 space-y-6">
+          <div role="status" aria-busy="true" aria-label="Memuat surat" className="space-y-4 p-3 sm:p-4 md:p-6">
             <div className="rounded-xl border border-border/30 bg-card p-6">
               <Skeleton className="h-8 w-48 mb-2" />
               <Skeleton className="h-5 w-32" />
@@ -432,26 +590,26 @@ const SurahDetail: React.FC = () => {
             ))}
           </div>
         ) : surahData ? (
-          <div className={isSmartMode ? '' : 'p-4 md:p-6 space-y-4'}>
+          <div className={isSmartMode ? '' : 'space-y-4 p-3 sm:p-4 md:p-6'}>
             {/* ── Surah Header — hidden in Smart Mode ── */}
             {!isSmartMode && (
-              <div className="rounded-xl border border-border/30 bg-card p-5 md:p-6">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-full border-2 border-emerald-500 flex items-center justify-center">
+              <div className="rounded-xl border border-border/30 bg-card p-4 md:p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-emerald-500">
                       <span className="text-sm font-bold text-emerald-500">{surahData.nomor}</span>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <h1 className="text-xl md:text-2xl font-bold text-foreground">
                         {surahData.namaLatin}
                         <span className="text-muted-foreground font-normal text-base ml-2">• {surahData.arti}</span>
                       </h1>
                       <p className="text-sm text-muted-foreground">
-                        ◉ {surahData.tempatTurun} • {surahData.jumlahAyat} Ayat
+                        {surahData.tempatTurun} • {surahData.jumlahAyat} Ayat
                       </p>
                     </div>
                   </div>
-                  <span className="font-arabic text-2xl md:text-3xl text-emerald-500 leading-none">
+                  <span className="shrink-0 font-arabic text-2xl leading-none text-emerald-500 md:text-3xl" lang="ar" dir="rtl">
                     {surahData.nama}
                   </span>
                 </div>
@@ -459,21 +617,18 @@ const SurahDetail: React.FC = () => {
             )}
 
             {/* ── Controls Bar ── */}
-            <div data-hand-controls="true" className={`rounded-xl border border-border/30 bg-card px-4 py-3 flex flex-wrap items-center justify-center gap-3 md:gap-4 text-sm ${isSmartMode ? 'sticky top-0 z-50 shadow-lg backdrop-blur-sm bg-card/95 mx-auto max-w-fit' : ''}`}>
+            <div data-hand-controls="true" className={`rounded-xl border border-border/30 bg-card px-3 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:gap-x-4 text-sm ${isSmartMode ? 'sticky top-0 z-50 shadow-lg backdrop-blur-sm bg-card/95 mx-auto max-w-fit' : ''}`}>
 
               {/* Prev Surah */}
               {prevSurat && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="flex gap-1 text-muted-foreground hover:text-foreground"
-                  onClick={() => {
-                    stopAllAudio();
-                    navigate(`/qiraati/surat/${prevSurat.nomor}`);
-                    if (ayatListRef.current) ayatListRef.current.scrollTop = 0;
-                  }}
+                  className="flex h-10 gap-1 text-muted-foreground hover:text-foreground"
+                  onClick={() => goToSurah(prevSurat.nomor)}
+                  aria-label={`Surat sebelumnya: ${prevSurat.namaLatin}`}
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                   <span className="hidden lg:inline text-xs">{prevSurat.namaLatin}</span>
                 </Button>
               )}
@@ -482,7 +637,7 @@ const SurahDetail: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="text-muted-foreground hidden sm:inline">Qari:</span>
                 <Select value={selectedQari} onValueChange={(v) => { setSelectedQari(v); stopAllAudio(); }}>
-                  <SelectTrigger className="w-[180px] md:w-[220px] h-8 text-xs">
+                  <SelectTrigger aria-label="Pilih qari" className="h-10 w-[200px] text-sm md:w-[220px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -496,23 +651,23 @@ const SurahDetail: React.FC = () => {
               <div className="hidden md:block w-px h-6 bg-border/50" />
 
               {/* Transliteration Toggle */}
-              <label className="flex items-center gap-2 cursor-pointer">
-                <span className="text-muted-foreground text-xs">ꦲ Transliterasi</span>
+              <label className="flex min-h-10 items-center gap-2 cursor-pointer">
+                <span className="text-muted-foreground">Transliterasi</span>
                 <Switch checked={showTransliteration} onCheckedChange={setShowTransliteration} />
               </label>
 
               {/* Translation Toggle */}
-              <label className="flex items-center gap-2 cursor-pointer">
-                <span className="text-muted-foreground text-xs">T Terjemahan</span>
+              <label className="flex min-h-10 items-center gap-2 cursor-pointer">
+                <span className="text-muted-foreground">Terjemahan</span>
                 <Switch checked={showTranslation} onCheckedChange={setShowTranslation} />
               </label>
 
               <div className="hidden md:block w-px h-6 bg-border/50" />
 
               {/* Play Full */}
-              <Button variant="ghost" size="sm" onClick={playFullSurah} className="text-emerald-500 hover:text-emerald-400">
-                {isPlayingFull ? <Pause className="w-4 h-4 mr-1" /> : <Play className="w-4 h-4 mr-1" />}
-                Play Audio Full
+              <Button variant="ghost" size="sm" onClick={playFullSurah} className="h-10 text-emerald-500 hover:text-emerald-400">
+                {isPlayingFull ? <Pause className="w-4 h-4 mr-1" aria-hidden="true" /> : <Play className="w-4 h-4 mr-1" aria-hidden="true" />}
+                {isPlayingFull ? 'Jeda Murattal' : 'Putar Satu Surat'}
               </Button>
 
               {/* Next Surah */}
@@ -520,84 +675,55 @@ const SurahDetail: React.FC = () => {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="flex gap-1 text-muted-foreground hover:text-foreground"
-                  onClick={() => {
-                    stopAllAudio();
-                    navigate(`/qiraati/surat/${nextSurat.nomor}`);
-                    if (ayatListRef.current) ayatListRef.current.scrollTop = 0;
-                  }}
+                  className="flex h-10 gap-1 text-muted-foreground hover:text-foreground"
+                  onClick={() => goToSurah(nextSurat.nomor)}
+                  aria-label={`Surat berikutnya: ${nextSurat.namaLatin}`}
                 >
                   <span className="hidden lg:inline text-xs">{nextSurat.namaLatin}</span>
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </Button>
               )}
             </div>
 
-            {/* ── Font & Scroll Controls — hidden in Smart Mode ── */}
+            {/* ── Pengaturan baca — hidden in Smart Mode ── */}
             {!isSmartMode && (
-              <details className="rounded-xl border border-border/30 bg-card">
-                <summary className="px-4 py-3 text-sm font-medium text-muted-foreground cursor-pointer hover:text-foreground transition-colors">
-                  ⚙ Pengaturan Tampilan & Scroll
+              <details className="group rounded-xl border border-border/30 bg-card">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  <Settings2 className="h-4 w-4" aria-hidden="true" />
+                  Pengaturan Baca
+                  <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
                 </summary>
-                <div className="px-4 pb-4 space-y-4">
-                  {/* Font Size */}
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted-foreground min-w-[80px]">Font:</span>
-                    <Button variant="outline" size="icon" className="h-8 w-8"
-                      onClick={() => { const s: (typeof fontSize)[] = ['sm', 'md', 'lg', 'xl']; const i = s.indexOf(fontSize); if (i > 0) handleFontSizeChange(s[i - 1]); }}
-                      disabled={fontSize === 'sm'}>
-                      <Minus className="w-3 h-3" />
-                    </Button>
-                    <span className="text-sm text-foreground min-w-[70px] text-center">
-                      {{ sm: 'Kecil', md: 'Sedang', lg: 'Besar', xl: 'Sangat Besar' }[fontSize]}
-                    </span>
-                    <Button variant="outline" size="icon" className="h-8 w-8"
-                      onClick={() => { const s: (typeof fontSize)[] = ['sm', 'md', 'lg', 'xl']; const i = s.indexOf(fontSize); if (i < s.length - 1) handleFontSizeChange(s[i + 1]); }}
-                      disabled={fontSize === 'xl'}>
-                      <Plus className="w-3 h-3" />
-                    </Button>
-                  </div>
+                <div className="space-y-3 px-4 pb-4 pt-1">
                   {/* Auto Scroll */}
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted-foreground min-w-[80px]">Scroll:</span>
-                    <Button size="sm" variant={autoScroll ? 'default' : 'outline'} onClick={() => setAutoScroll(!autoScroll)}>
-                      <ScrollText className="w-3 h-3 mr-1" /> {autoScroll ? 'Stop' : 'Mulai'}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="min-w-[7.5rem] text-sm text-muted-foreground">Gulir otomatis</span>
+                    <Button size="sm" className="h-10" variant={autoScroll ? 'default' : 'outline'} onClick={() => setAutoScroll((on) => !on)}>
+                      <ScrollText aria-hidden="true" /> {autoScroll ? 'Hentikan' : 'Mulai'}
                     </Button>
-                    {autoScroll && (
-                      <Button size="sm" variant="outline"
-                        onClick={() => { const sp: (typeof scrollSpeed)[] = ['slow', 'medium', 'fast']; setScrollSpeed(sp[(sp.indexOf(scrollSpeed) + 1) % 3]); }}>
-                        <FastForward className="w-3 h-3 mr-1" /> {scrollSpeed}
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-10"
+                      onClick={cycleScrollSpeed}
+                      aria-label={`Kecepatan gulir: ${SCROLL_SPEED_LABEL[scrollSpeed]}. Ketuk untuk mengubah.`}
+                    >
+                      <FastForward aria-hidden="true" /> {SCROLL_SPEED_LABEL[scrollSpeed]}
+                    </Button>
                   </div>
-                  <div className="h-1 bg-secondary rounded-full overflow-hidden">
-                    <div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${scrollProgress}%` }} />
-                  </div>
-
+                  {/* Audio lanjut otomatis */}
+                  <label className="flex min-h-10 cursor-pointer items-center justify-between gap-3">
+                    <span className="text-sm text-muted-foreground">Audio lanjut otomatis ke ayat berikutnya</span>
+                    <Switch checked={autoContinue} onCheckedChange={setAutoContinue} />
+                  </label>
                 </div>
               </details>
             )}
 
-            {isSmartMode && (
-              <SmartReaderOverlay
-                videoRef={videoRef}
-                isReady={isFaceReady}
-                isFaceLost={isFaceLost}
-                isTooClose={isTooClose}
-                headPosition={headPosition}
-                error={faceError}
-                debugRefs={debugRefs}
-                onClose={() => setIsSmartMode(false)}
-              />
-            )}
-
             {/* ── Ayat List ── */}
+            {/* Halaman yang menggulung. Hanya di Smart Mode daftar ini menggulung sendiri setinggi layar. */}
             <div
               ref={ayatListRef}
-              className={`space-y-3 overflow-y-auto scroll-smooth ${isSmartMode
-                ? 'h-dvh'
-                : 'max-h-[calc(100vh-16rem)] pb-20'
-                }`}
+              className={cn('space-y-3', isSmartMode && 'h-dvh overflow-y-auto scroll-smooth')}
               style={isSmartMode ? { paddingBottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' } : undefined}
             >
               {/* ── Immersive Header (Smart Mode only, inside scroll container for sticky) ── */}
@@ -613,119 +739,52 @@ const SurahDetail: React.FC = () => {
                   <span className="font-arabic text-lg text-emerald-500">{surahData.nama}</span>
                 </div>
               )}
-              {surahData.ayat.map((ayat) => {
-                const bookmarked = isBookmarked(surahData.nomor, ayat.nomorAyat);
-                const isPlaying = playingAyat === ayat.nomorAyat;
-
-                return (
-                  <div
-                    key={ayat.nomorAyat}
-                    id={`ayat-${ayat.nomorAyat}`}
-                    data-ayat-number={ayat.nomorAyat}
-                    data-surah-number={surahData.nomor}
-                    className={[
-                      'transition-all duration-300 ease-in-out',
-                      'rounded-xl border p-4 md:p-5',
-                      isPlaying
-                        ? 'border-emerald-500/40 bg-emerald-500/5 border-l-2 border-l-emerald-500 shadow-sm shadow-emerald-500/10'
-                        : 'border-border/30 bg-card',
-                    ].join(' ')}
-                  >
-                    {/* Action row */}
-                    <div className="flex items-center gap-1.5 mb-4">
-                      {/* Ayat number */}
-                      <div className={`w-8 h-8 rounded-full border-2 flex items-center justify-center mr-1 transition-all duration-300 ${isPlaying
-                        ? 'border-emerald-500 bg-emerald-500/15 animate-pulse'
-                        : 'border-emerald-500/60'
-                        }`}>
-                        <span className="text-xs font-semibold text-emerald-500">{ayat.nomorAyat}</span>
-                      </div>
-                      {/* Play */}
-                      <Button variant="ghost" size="icon" className="h-8 w-8"
-                        onClick={() => playAyat(ayat.nomorAyat)}>
-                        {playingAyat === ayat.nomorAyat
-                          ? <Pause className="w-4 h-4 text-emerald-500" />
-                          : <Play className="w-4 h-4 text-muted-foreground hover:text-emerald-500" />}
-                      </Button>
-                      {/* Bookmark */}
-                      <Button variant="ghost" size="icon" className="h-8 w-8"
-                        onClick={() => toggleBookmark(surahData.nomor, surahData.namaLatin, ayat.nomorAyat, ayat.teksArab)}>
-                        {bookmarked
-                          ? <BookmarkCheck className="w-4 h-4 text-amber-500" />
-                          : <Bookmark className="w-4 h-4 text-muted-foreground hover:text-amber-500" />}
-                      </Button>
-                      {/* Tafsir */}
-                      <Button variant="ghost" size="icon" className="h-8 w-8"
-                        onClick={() => openTafsir(ayat.nomorAyat)}>
-                        <BookOpenText className="w-4 h-4 text-muted-foreground hover:text-sky-500" />
-                      </Button>
-                      {/* Copy */}
-                      <Button variant="ghost" size="icon" className="h-8 w-8"
-                        onClick={() => copyAyat(ayat)}>
-                        <Copy className="w-4 h-4 text-muted-foreground hover:text-foreground" />
-                      </Button>
-                      {/* Share */}
-                      <Button variant="ghost" size="icon" className="h-8 w-8"
-                        onClick={() => shareAyat(ayat)}>
-                        <Share2 className="w-4 h-4 text-muted-foreground hover:text-foreground" />
-                      </Button>
-                    </div>
-
-                    {/* Arabic text */}
-                    <p
-                      className={`font-arabic leading-[2.2] mb-3 text-foreground ${isSmartMode ? 'text-center' : 'text-right'}`}
-                      style={{ fontSize: fontSizes[fontSize], transition: 'font-size 0.3s ease, text-align 0.3s ease' }}
-                    >
-                      {ayat.teksArab}
-                    </p>
-
-                    {/* Transliteration */}
-                    {showTransliteration && (
-                      <p className={`text-muted-foreground italic text-sm mb-2 ${isSmartMode ? 'text-center' : ''}`}
-                        style={{ transition: 'text-align 0.3s ease' }}>
-                        {ayat.teksLatin}
-                      </p>
-                    )}
-
-                    {/* Translation */}
-                    {showTranslation && (
-                      <p className={`text-foreground/80 text-sm ${isSmartMode ? 'text-center' : ''}`}
-                        style={{ transition: 'text-align 0.3s ease' }}>
-                        {ayat.teksIndonesia}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
+              {surahData.ayat.map((ayat) => (
+                <AyatCard
+                  key={ayat.nomorAyat}
+                  ayat={ayat}
+                  surahNumber={surahData.nomor}
+                  isPlaying={playingAyat === ayat.nomorAyat}
+                  isBookmarked={isBookmarked(surahData.nomor, ayat.nomorAyat)}
+                  isHighlighted={highlightedAyat === ayat.nomorAyat}
+                  fontSize={fontSize}
+                  centered={isSmartMode}
+                  showTransliteration={showTransliteration}
+                  showTranslation={showTranslation}
+                  onPlay={playAyat}
+                  onToggleBookmark={handleToggleBookmark}
+                  onTafsir={openTafsir}
+                  onCopy={copyAyat}
+                  onShare={shareAyat}
+                />
+              ))}
             </div>
 
             {/* ── Next/Prev Navigation ── */}
-            {(
-              <div className="flex items-center justify-between pt-4">
-                {prevSurat ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => { stopAllAudio(); navigate(`/qiraati/surat/${prevSurat.nomor}`); if (ayatListRef.current) ayatListRef.current.scrollTop = 0; }}
-                    className="flex items-center gap-2"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span className="hidden sm:inline">{prevSurat.namaLatin}</span>
-                    <span className="sm:hidden">Sebelumnya</span>
-                  </Button>
-                ) : <div />}
-                {nextSurat ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => { stopAllAudio(); navigate(`/qiraati/surat/${nextSurat.nomor}`); if (ayatListRef.current) ayatListRef.current.scrollTop = 0; }}
-                    className="flex items-center gap-2"
-                  >
-                    <span className="hidden sm:inline">{nextSurat.namaLatin}</span>
-                    <span className="sm:hidden">Selanjutnya</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </Button>
-                ) : <div />}
-              </div>
-            )}
+            <nav aria-label="Surat sebelumnya dan berikutnya" className="flex items-center justify-between gap-3 pt-4">
+              {prevSurat ? (
+                <Button
+                  variant="outline"
+                  onClick={() => goToSurah(prevSurat.nomor)}
+                  className="h-12 min-w-0 max-w-[48%] gap-2"
+                  aria-label={`Surat sebelumnya: ${prevSurat.namaLatin}`}
+                >
+                  <ChevronLeft aria-hidden="true" />
+                  <span className="truncate">{prevSurat.namaLatin}</span>
+                </Button>
+              ) : <div />}
+              {nextSurat ? (
+                <Button
+                  variant="outline"
+                  onClick={() => goToSurah(nextSurat.nomor)}
+                  className="h-12 min-w-0 max-w-[48%] gap-2"
+                  aria-label={`Surat berikutnya: ${nextSurat.namaLatin}`}
+                >
+                  <span className="truncate">{nextSurat.namaLatin}</span>
+                  <ChevronRight aria-hidden="true" />
+                </Button>
+              ) : <div />}
+            </nav>
           </div>
         ) : (
           <div className="text-center py-16">
@@ -736,6 +795,47 @@ const SurahDetail: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* ── Kontrol melayang: tetap terjangkau saat halaman digulir jauh dari kontrol di atas ── */}
+      {!isSmartMode && (isAudioActive || autoScroll) && (
+        <div
+          className="fixed left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2"
+          style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+        >
+          {autoScroll && (
+            <div className="flex items-center rounded-full border border-border bg-card text-sm font-medium shadow-lg">
+              <button
+                type="button"
+                onClick={() => setAutoScroll(false)}
+                aria-label="Stop gulir otomatis"
+                className="flex h-11 items-center gap-2 whitespace-nowrap rounded-l-full pl-4 pr-3 text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Square className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+                Stop
+              </button>
+              <button
+                type="button"
+                onClick={cycleScrollSpeed}
+                aria-label={`Kecepatan gulir: ${SCROLL_SPEED_LABEL[scrollSpeed]}. Ketuk untuk mengubah.`}
+                className="h-11 whitespace-nowrap rounded-r-full border-l border-border pl-3 pr-4 text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {SCROLL_SPEED_LABEL[scrollSpeed]}
+              </button>
+            </div>
+          )}
+          {isAudioActive && (
+            <button
+              type="button"
+              onClick={() => (playingAyat !== null ? playAyat(playingAyat) : playFullSurah())}
+              aria-label={playingAyat !== null ? `Jeda audio ayat ${playingAyat}` : 'Jeda audio satu surat'}
+              className="flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-lg hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Pause className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+              {playingAyat !== null ? `Ayat ${playingAyat}` : 'Satu surat'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ── Tafsir Modal ── */}
       <Dialog open={tafsirModalOpen} onOpenChange={(open) => { if (!open) closeTafsir(); }}>
@@ -811,7 +911,7 @@ const SurahDetail: React.FC = () => {
           isHandDetected={isHandMode ? isHandDetected : undefined}
           isPinching={isHandMode ? isPinching : undefined}
           isGrabbing={isHandMode ? isGrabbing : undefined}
-          onClose={() => setIsSmartMode(false)}
+          onClose={() => switchSmartMode(false)}
         />
       )}
 
@@ -841,7 +941,7 @@ const SurahDetail: React.FC = () => {
       {/* ── Close Smart Mode — Fixed Bottom Center ── */}
       {isSmartMode && (
         <button
-          onClick={() => setIsSmartMode(false)}
+          onClick={() => switchSmartMode(false)}
           className="
             fixed z-40 left-1/2 -translate-x-1/2
             flex items-center gap-2
@@ -871,7 +971,7 @@ const SurahDetail: React.FC = () => {
                 setOnboardingType('hand');
                 if (localStorage.getItem('smartmode-onboarding-skip-hand') === 'true') {
                   setGestureType('hand');
-                  setIsSmartMode(true);
+                  switchSmartMode(true);
                 } else {
                   setSmartOnboardingOpen(true);
                 }
@@ -884,6 +984,7 @@ const SurahDetail: React.FC = () => {
                 px-4 py-3 sm:px-5
               "
               title="Smart Mode — Hand Gesture (desktop)"
+              aria-label="Smart Mode: kendali dengan gerakan tangan"
             >
               <Hand className="w-5 h-5" />
               <span className="text-sm font-medium hidden sm:inline">Hand</span>
@@ -896,7 +997,7 @@ const SurahDetail: React.FC = () => {
               setOnboardingType('head');
               if (localStorage.getItem('smartmode-onboarding-skip-head') === 'true') {
                 setGestureType('head');
-                setIsSmartMode(true);
+                switchSmartMode(true);
               } else {
                 setSmartOnboardingOpen(true);
               }
@@ -909,6 +1010,7 @@ const SurahDetail: React.FC = () => {
               px-4 py-3 sm:px-5
             "
             title="Smart Mode — Face Gesture"
+            aria-label="Smart Mode: gulir dengan gerakan kepala"
           >
             <ScanFace className="w-5 h-5" />
             <span className="text-sm font-medium hidden sm:inline">Smart</span>
@@ -923,7 +1025,7 @@ const SurahDetail: React.FC = () => {
         gestureType={onboardingType}
         onActivate={() => {
           setGestureType(onboardingType);
-          setIsSmartMode(true);
+          switchSmartMode(true);
         }}
       />
 

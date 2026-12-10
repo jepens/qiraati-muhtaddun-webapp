@@ -21,6 +21,8 @@ export default {
 			fontFamily: {
 				sans: ["Inter", "sans-serif"],
 				amiri: ["Amiri", "serif"],
+				// Dipakai sebagai kelas font-arabic di halaman surat, doa, bookmark, dll.
+				arabic: ["Amiri", "Traditional Arabic", "serif"],
 			},
 			colors: {
 				border: 'hsl(var(--border))',

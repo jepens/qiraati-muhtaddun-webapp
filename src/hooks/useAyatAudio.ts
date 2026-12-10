@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAudioUrls } from '@/hooks/useQuran';
+import { useToast } from '@/hooks/use-toast';
+
+interface UseAyatAudioOptions {
+  surahNumber: number | undefined;
+  /** Jumlah ayat surat ini; audio berhenti setelah ayat terakhir. */
+  ayatCount: number | undefined;
+  qariId: string;
+  /** Setelah satu ayat selesai, lanjut ke ayat berikutnya. */
+  autoContinue: boolean;
+  /** Dipanggil ketika sebuah ayat benar-benar mulai terdengar. */
+  onAyatStarted?: (ayatNumber: number) => void;
+}
+
+/**
+ * Pemutar audio per ayat.
+ *
+ * Semua ayat memakai satu elemen audio. iOS hanya mengizinkan play() tanpa sentuhan pada
+ * elemen yang pernah diputar lewat sentuhan pengguna, jadi lanjut otomatis ke ayat
+ * berikutnya harus mengganti `src` pada elemen yang sama, bukan membuat elemen baru.
+ */
+export const useAyatAudio = ({
+  surahNumber,
+  ayatCount,
+  qariId,
+  autoContinue,
+  onAyatStarted,
+}: UseAyatAudioOptions) => {
+  const { getAudioAyat } = useAudioUrls();
+  const { toast } = useToast();
+  const [playingAyat, setPlayingAyat] = useState<number | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playingRef = useRef<number | null>(null);
+  // Bertambah tiap kali audio dimulai atau dihentikan, supaya hasil permintaan lama diabaikan.
+  const requestRef = useRef(0);
+  // Nilai terbaru dibaca saat audio selesai, tanpa membuat ulang fungsi putar.
+  const latestRef = useRef({ autoContinue, onAyatStarted });
+  latestRef.current = { autoContinue, onAyatStarted };
+
+  const setPlaying = useCallback((ayatNumber: number | null) => {
+    playingRef.current = ayatNumber;
+    setPlayingAyat(ayatNumber);
+  }, []);
+
+  /** Hentikan audio dan batalkan permintaan putar yang masih berjalan. */
+  const halt = useCallback(() => {
+    requestRef.current += 1;
+    audioRef.current?.pause();
+    setPlaying(null);
+  }, [setPlaying]);
+
+  const startRef = useRef<(ayatNumber: number) => Promise<void>>(async () => undefined);
+
+  const start = useCallback(async (ayatNumber: number) => {
+    if (!surahNumber || !ayatCount) return;
+    const request = ++requestRef.current;
+    const isCurrent = () => request === requestRef.current;
+    const fail = (description: string) => {
+      requestRef.current += 1;
+      setPlaying(null);
+      toast({ variant: 'destructive', title: 'Gagal Memutar Audio', description });
+    };
+
+    if (!audioRef.current) audioRef.current = new Audio();
+    const audio = audioRef.current;
+    audio.pause();
+    setPlaying(ayatNumber);
+
+    try {
+      const url = await getAudioAyat(surahNumber, ayatNumber, qariId);
+      if (!isCurrent()) return;
+      if (!url) {
+        fail('Audio ayat ini tidak tersedia.');
+        return;
+      }
+
+      audio.onended = () => {
+        if (!isCurrent()) return;
+        if (latestRef.current.autoContinue && ayatNumber < ayatCount) {
+          void startRef.current(ayatNumber + 1);
+        } else {
+          setPlaying(null);
+        }
+      };
+      audio.onerror = () => {
+        if (isCurrent()) fail('Audio ayat tidak dapat dimuat. Periksa koneksi internet Anda.');
+      };
+      audio.src = url;
+      await audio.play();
+      if (isCurrent()) latestRef.current.onAyatStarted?.(ayatNumber);
+    } catch (error) {
+      if (!isCurrent()) return;
+      const errorName = error instanceof DOMException ? error.name : '';
+      // AbortError: play() disela oleh jeda atau ayat lain, bukan kegagalan.
+      if (errorName === 'AbortError') return;
+      console.error('Error playing ayat:', error);
+      if (errorName === 'NotAllowedError') {
+        // Peramban menolak audio yang tidak dimulai lewat sentuhan (mis. putar otomatis dari bookmark).
+        requestRef.current += 1;
+        setPlaying(null);
+        toast({
+          title: 'Ketuk Tombol Putar',
+          description: 'Peramban menahan audio otomatis. Ketuk tombol putar pada ayat untuk memulai.',
+        });
+        return;
+      }
+      fail('Audio tidak dapat diputar. Periksa koneksi internet Anda, lalu coba lagi.');
+    }
+  }, [surahNumber, ayatCount, qariId, getAudioAyat, setPlaying, toast]);
+
+  startRef.current = start;
+
+  /** Putar ayat; bila ayat itu yang sedang diputar, jeda. */
+  const toggle = useCallback((ayatNumber: number) => {
+    if (playingRef.current === ayatNumber) {
+      halt();
+    } else {
+      void start(ayatNumber);
+    }
+  }, [halt, start]);
+
+  // Meninggalkan halaman: jangan biarkan audio berjalan tanpa tombol untuk menghentikannya.
+  useEffect(() => {
+    return () => {
+      requestRef.current += 1;
+      audioRef.current?.pause();
+    };
+  }, []);
+
+  return { playingAyat, toggle, halt };
+};

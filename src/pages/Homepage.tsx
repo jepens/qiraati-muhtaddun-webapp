@@ -1,9 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Clock, Users, Building2, Heart } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { BookOpen, Heart } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useHomepage } from '@/hooks/useHomepage';
 import { HomepageSkeleton } from '@/components/skeletons/HomepageSkeleton';
+import { PrayerTimesToday } from '@/components/home/PrayerTimesToday';
+import { UpcomingActivities } from '@/components/home/UpcomingActivities';
 
 const Homepage: React.FC = () => {
   const { content, loading } = useHomepage();
@@ -12,127 +14,51 @@ const Homepage: React.FC = () => {
     return <HomepageSkeleton />;
   }
 
-  if (!content) {
-    return (
-      <div className="container mx-auto px-4 py-8 text-center">
-        <p className="text-muted-foreground">Konten beranda tidak tersedia.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="container mx-auto px-4 py-8">
-      {/* Hero Section */}
-      <section className="text-center mb-16">
-        <div className="max-w-4xl mx-auto">
-          <h1 className="text-4xl md:text-5xl font-bold text-primary mb-6" lang="ar" dir="rtl">
-            {content.arabic_greeting}
-          </h1>
-          <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-6">
-            {content.main_title}
-          </h2>
-          <p className="text-elderly-lg text-muted-foreground mb-8 leading-relaxed">
-            {content.main_description}
-          </p>
-
-          {/* Qiraati CTA Button */}
-          <div className="mb-12">
-            <Link
-              to="/qiraati"
-              className="btn-qiraati inline-flex items-center gap-4 no-underline"
-            >
-              <BookOpen className="w-8 h-8" />
-              <div className="text-left">
-                <div className="text-xl font-bold">{content.qiraati_title}</div>
-                <div className="text-lg opacity-90">{content.qiraati_subtitle}</div>
-              </div>
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Quick Access Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
-        <Link to="/jadwal-sholat" className="no-underline">
-          <Card className="prayer-card hover:transform hover:scale-105 cursor-pointer h-full">
-            <CardHeader className="text-center">
-              <Clock className="w-12 h-12 text-primary mx-auto mb-4" />
-              <CardTitle className="text-elderly-lg">Jadwal Sholat</CardTitle>
-              <CardDescription className="text-elderly">
-                Lihat waktu sholat hari ini
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="text-center">
-              <p className="text-muted-foreground">
-                Waktu sholat terkini untuk Jakarta
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link to="/kegiatan" className="no-underline">
-          <Card className="prayer-card hover:transform hover:scale-105 cursor-pointer h-full">
-            <CardHeader className="text-center">
-              <Users className="w-12 h-12 text-primary mx-auto mb-4" />
-              <CardTitle className="text-elderly-lg">Kegiatan Masjid</CardTitle>
-              <CardDescription className="text-elderly">
-                Program dan acara rutin
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="text-center">
-              <p className="text-muted-foreground">
-                Kajian, pengajian, dan kegiatan sosial
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link to="/tentang-kami" className="no-underline">
-          <Card className="prayer-card hover:transform hover:scale-105 cursor-pointer h-full">
-            <CardHeader className="text-center">
-              <Building2 className="w-12 h-12 text-primary mx-auto mb-4" />
-              <CardTitle className="text-elderly-lg">Tentang Kami</CardTitle>
-              <CardDescription className="text-elderly">
-                Sejarah dan visi misi
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="text-center">
-              <p className="text-muted-foreground">
-                Mengenal lebih dekat Masjid Al-Muhtaddun
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-      </section>
-
-      {/* Welcome Message */}
-      <section className="bg-card rounded-2xl p-8 mb-16 border-2 border-border">
-        <div className="text-center">
-          <Heart className="w-16 h-16 text-gold mx-auto mb-6" />
-          <h3 className="text-2xl font-bold text-primary mb-6">
-            {content.welcome_title}
-          </h3>
-          <div className="max-w-3xl mx-auto">
-            <p className="text-elderly-lg text-muted-foreground mb-6 leading-relaxed">
-              {content.welcome_description}
+    <div className="container mx-auto space-y-10 px-4 py-6 md:space-y-14 md:py-10">
+      {/* Hero. Jadwal sholat dan kegiatan di bawahnya tetap tampil walau konten ini gagal dimuat. */}
+      <section className="mx-auto max-w-3xl text-center">
+        {content ? (
+          <>
+            <p className="mb-3 font-arabic text-3xl leading-relaxed text-primary md:mb-5 md:text-5xl" lang="ar" dir="rtl">
+              {content.arabic_greeting}
             </p>
-            <div className="text-center arabic-text text-2xl text-primary font-semibold mb-4" lang="ar" dir="rtl">
-              {content.quran_verse_arabic}
-            </div>
-            <p className="text-elderly italic text-muted-foreground">
-              {content.quran_verse_translation} {content.quran_verse_reference}
+            <h1 className="mb-3 text-2xl font-bold text-foreground md:mb-5 md:text-4xl">
+              {content.main_title}
+            </h1>
+            <p className="mb-6 text-lg leading-relaxed text-muted-foreground md:mb-8 md:text-xl">
+              {content.main_description}
             </p>
-          </div>
-        </div>
+          </>
+        ) : (
+          <h1 className="mb-6 text-2xl font-bold text-foreground md:text-4xl">Masjid Al-Muhtaddun</h1>
+        )}
+
+        <Link
+          to="/qiraati"
+          className="btn-qiraati inline-flex items-center gap-3 px-6 py-4 no-underline md:gap-4 md:px-10 md:py-8"
+        >
+          <BookOpen className="h-7 w-7 shrink-0 md:h-8 md:w-8" aria-hidden="true" />
+          <span className="text-left">
+            <span className="block text-lg font-bold md:text-xl">{content?.qiraati_title ?? 'Qiraati'}</span>
+            <span className="block text-sm opacity-90 md:text-lg">{content?.qiraati_subtitle ?? 'Baca Al-Quran'}</span>
+          </span>
+        </Link>
       </section>
+
+      {/* Yang paling sering dicari jamaah: waktu sholat hari ini dan kegiatan terdekat. */}
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
+        <PrayerTimesToday />
+        <UpcomingActivities />
+      </div>
 
       {/* Announcements */}
-      {content.announcements && content.announcements.length > 0 && (
-        <section>
-          <h3 className="text-2xl font-bold text-primary mb-6 text-center">
+      {content?.announcements && content.announcements.length > 0 && (
+        <section aria-labelledby="home-announcements-title">
+          <h2 id="home-announcements-title" className="mb-4 text-center text-xl font-bold text-primary md:mb-6 md:text-2xl">
             Pengumuman Terkini
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          </h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
             {content.announcements.map((announcement, index) => (
               <Card
                 key={index}
@@ -158,6 +84,27 @@ const Homepage: React.FC = () => {
                 </CardContent>
               </Card>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Welcome Message */}
+      {content && (
+        <section className="rounded-2xl border-2 border-border bg-card p-6 text-center md:p-8">
+          <Heart className="mx-auto mb-4 h-12 w-12 text-gold md:mb-6 md:h-16 md:w-16" aria-hidden="true" />
+          <h2 className="mb-4 text-xl font-bold text-primary md:mb-6 md:text-2xl">
+            {content.welcome_title}
+          </h2>
+          <div className="mx-auto max-w-3xl">
+            <p className="mb-6 text-lg leading-relaxed text-muted-foreground md:text-xl">
+              {content.welcome_description}
+            </p>
+            <div className="arabic-text mb-4 text-center text-2xl font-semibold text-primary" lang="ar" dir="rtl">
+              {content.quran_verse_arabic}
+            </div>
+            <p className="text-elderly italic text-muted-foreground">
+              {content.quran_verse_translation} {content.quran_verse_reference}
+            </p>
           </div>
         </section>
       )}
