@@ -209,7 +209,7 @@ export default defineConfig(({ mode }) => {
           vendor: ['react', 'react-dom', 'react-router-dom'],
           ui: ['@radix-ui/react-dialog', '@radix-ui/react-slot', '@radix-ui/react-label', 'lucide-react', 'class-variance-authority', 'clsx', 'tailwind-merge'],
           supabase: ['@supabase/supabase-js', '@supabase/auth-ui-react', '@supabase/auth-ui-shared'],
-          utils: ['date-fns', 'zod', 'react-hook-form'],
+          utils: ['date-fns', 'react-hook-form'],
         },
       },
     },
