@@ -1,8 +1,8 @@
-import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, BookOpen, Clock, Users, Info, Image, LogIn, Gamepad2, Heart, LogOut, Bookmark, LayoutDashboard, TrendingUp } from 'lucide-react';
+import { LogIn, LogOut, Bookmark, LayoutDashboard, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
+import { isNavItemActive, primaryNavItems, secondaryNavItems } from '@/lib/navigation';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,68 +13,54 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
-const navigationItems = [
-  { name: 'Beranda', path: '/', icon: Home },
-  { name: 'Qiraati', path: '/qiraati', icon: BookOpen },
-  { name: 'Doa', path: '/doa', icon: Heart },
-  { name: 'Game Hub', path: '/game', icon: Gamepad2 },
-  { name: 'Jadwal Sholat', path: '/jadwal-sholat', icon: Clock },
-  { name: 'Kegiatan', path: '/kegiatan', icon: Users },
-  { name: 'Galeri', path: '/galeri', icon: Image },
-  { name: 'Tentang Kami', path: '/tentang-kami', icon: Info },
-];
+const desktopNavItems = [...primaryNavItems, ...secondaryNavItems];
 
+/**
+ * Bilah atas. Di bawah breakpoint xl hanya memuat nama masjid dan tombol akun, karena
+ * tautan halaman ada di navigasi bawah (BottomNav). Di xl ke atas semua tautan tampil
+ * dalam satu baris.
+ */
 export const Navbar = () => {
-  const location = useLocation();
+  const { pathname } = useLocation();
 
   return (
-    <header className="bg-card border-b-2 border-border shadow-lg">
-      <div className="container mx-auto px-4 py-4">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          {/* Logo/Title */}
-          <div className="text-center md:text-left">
-            <Link to="/" className="block">
-              <h1 className="text-2xl md:text-3xl font-bold text-primary">
-                Masjid Al-Muhtaddun
-              </h1>
-              <p className="text-muted-foreground text-elderly">
-                بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم
-              </p>
-            </Link>
-          </div>
+    <header className="border-b border-border bg-card">
+      <div className="container mx-auto flex h-14 items-center justify-between gap-4 px-4 xl:h-16">
+        <Link to="/" className="min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="block truncate text-lg font-bold leading-tight text-primary xl:text-xl">
+            Masjid Al-Muhtaddun
+          </span>
+          <span className="hidden font-arabic text-sm leading-tight text-muted-foreground xl:block" lang="ar" dir="rtl">
+            بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم
+          </span>
+        </Link>
 
-          {/* Navigation */}
-          <nav className="flex flex-wrap justify-center md:justify-end gap-2">
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = location.pathname === item.path ||
-                (item.path === '/qiraati' && location.pathname.startsWith('/qiraati')) ||
-                (item.path === '/game' && location.pathname.startsWith('/game'));
+        <nav aria-label="Navigasi utama" className="hidden items-center gap-1 xl:flex">
+          {desktopNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = isNavItemActive(pathname, item.path);
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-base font-medium transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  active
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                )}
+              >
+                <Icon className="hidden h-4 w-4 2xl:block" aria-hidden="true" />
+                {item.name}
+              </Link>
+            );
+          })}
+        </nav>
 
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  aria-label={item.name}
-                  className={cn(
-                    "flex items-center gap-2 px-4 py-3 rounded-xl font-medium transition-all duration-300",
-                    "text-elderly hover:transform hover:scale-105",
-                    isActive
-                      ? "bg-primary text-primary-foreground shadow-lg"
-                      : "bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground"
-                  )}
-                >
-                  <Icon className="w-5 h-5" />
-                  <span className="hidden sm:inline">{item.name}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* User Profile / Login */}
-          <div className="flex justify-center md:justify-end mt-4 md:mt-0">
-            <AuthButtons />
-          </div>
+        <div className="shrink-0">
+          <AuthButtons />
         </div>
       </div>
     </header>
@@ -87,7 +73,10 @@ const AuthButtons = () => {
   if (isAuthenticated && user) {
     return (
       <DropdownMenu>
-        <DropdownMenuTrigger className="outline-none">
+        <DropdownMenuTrigger
+          aria-label="Menu akun"
+          className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
           <Avatar className="h-10 w-10 border-2 border-primary cursor-pointer hover:opacity-80 transition-opacity">
             <AvatarImage src={user.user_metadata?.avatar_url} alt={user.email || 'User'} />
             <AvatarFallback className="bg-primary text-primary-foreground">
@@ -129,7 +118,7 @@ const AuthButtons = () => {
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => signOut()} className="cursor-pointer text-destructive focus:text-destructive">
             <LogOut className="mr-2 h-4 w-4" />
-            <span>Log out</span>
+            <span>Keluar</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -140,12 +129,12 @@ const AuthButtons = () => {
     <Link
       to="/login"
       className={cn(
-        "flex items-center gap-2 px-4 py-3 rounded-xl font-medium transition-all duration-300",
-        "bg-primary text-primary-foreground shadow-lg hover:transform hover:scale-105"
+        'flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors',
+        'hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
       )}
     >
-      <LogIn className="w-5 h-5" />
-      <span>Login</span>
+      <LogIn className="h-4 w-4" aria-hidden="true" />
+      <span>Masuk</span>
     </Link>
   );
 }; 
