@@ -25,8 +25,7 @@ qiraati-muhtaddun-webapp/
 
 **Fitur Development:**
 - **Port Mapping:** Expose ports untuk akses langsung
-  - Frontend: `3000:80`
-  - Backend API: `3001:3001`
+  - Frontend: `3000:8080`
 - **Environment:** `NODE_ENV=development`
 - **Volume Mounting:** Source code mounting untuk hot reload
 - **Debugging:** Health checks disabled untuk debugging
@@ -45,7 +44,6 @@ docker-compose -f docker-compose.dev.yml up --build -d
 
 **Akses:**
 - **Frontend:** http://localhost:3000
-- **Backend API:** http://localhost:3001
 
 ## 🚀 Production Environment
 
@@ -205,11 +203,10 @@ docker-compose down
 ## 🐛 Troubleshooting
 
 ### **Port Conflicts:**
-Jika port 3000 atau 3001 sudah digunakan:
+Jika port 3000 sudah digunakan:
 ```bash
 # Check what's using the port
 netstat -tulpn | grep :3000
-netstat -tulpn | grep :3001
 
 # Kill the process or change ports in docker-compose.dev.yml
 ```

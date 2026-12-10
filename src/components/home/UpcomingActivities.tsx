@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, ChevronRight } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useActivities } from '@/hooks/use-activities';
+import { useUpcomingActivities } from '@/hooks/use-activities';
 import { toIsoDate } from '@/lib/prayerTimes';
 
 const MAX_ITEMS = 3;
@@ -16,22 +16,16 @@ const relativeDayLabel = (isoDate: string, todayIso: string, tomorrowIso: string
 
 /** Kartu beranda: kegiatan aktif terdekat mulai hari ini. */
 export const UpcomingActivities = () => {
-  const { activities, isLoading, error } = useActivities();
-
-  const { upcoming, todayIso, tomorrowIso } = useMemo(() => {
+  // Tanggal lokal perangkat saat beranda dibuka; "hari ini" milik pengunjung, bukan server.
+  const { todayIso, tomorrowIso } = useMemo(() => {
     const now = new Date();
-    const today = toIsoDate(now);
-    const tomorrow = toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
     return {
-      todayIso: today,
-      tomorrowIso: tomorrow,
-      upcoming: activities
-        // `date` berformat YYYY-MM-DD, jadi perbandingan teks sama dengan perbandingan tanggal.
-        .filter((activity) => activity.is_active && activity.date.slice(0, 10) >= today)
-        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
-        .slice(0, MAX_ITEMS),
+      todayIso: toIsoDate(now),
+      tomorrowIso: toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)),
     };
-  }, [activities]);
+  }, []);
+
+  const { activities: upcoming, isLoading, isError } = useUpcomingActivities(todayIso, MAX_ITEMS);
 
   return (
     <section aria-labelledby="home-activities-title" className="rounded-xl border border-border bg-card p-4 md:p-6">
@@ -55,7 +49,7 @@ export const UpcomingActivities = () => {
             <Skeleton key={index} className="h-16 w-full" />
           ))}
         </div>
-      ) : error ? (
+      ) : isError ? (
         <p className="mt-2 rounded-lg bg-secondary px-4 py-3 text-sm text-muted-foreground">
           Daftar kegiatan belum bisa dimuat. Silakan coba lagi nanti.
         </p>

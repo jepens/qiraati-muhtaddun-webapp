@@ -7,12 +7,12 @@ doa, jadwal sholat, galeri, dan game hafalan.
 
 - **Frontend:** Vite + React 18 + TypeScript, shadcn/ui (Radix) + Tailwind, React Router v6, TanStack Query. PWA (vite-plugin-pwa).
 - **Backend:** Supabase (Auth, Postgres + RLS, Storage).
-- **API proxy:** service Express kecil (`backend-example/`, container `qiraati-api`) yang mem-proxy data Al-Qur'an / jadwal sholat / doa dari [equran.id](https://equran.id).
-- **Deploy:** Docker Compose — Caddy (reverse proxy + HTTPS otomatis) → nginx (serve SPA + proxy `/api`, `/equran-api`, `/equran-vector`) → qiraati-api.
+- **Data Al-Qur'an / jadwal sholat / doa:** [equran.id](https://equran.id), lewat proxy same-origin di nginx (`/equran-api`, `/equran-doa`, `/equran-vector`). Tidak ada service backend terpisah.
+- **Deploy:** Docker Compose dengan satu service (`qiraati-webapp`): nginx menyajikan SPA dan mem-proxy equran.id. HTTPS ditangani reverse proxy platform (Traefik di EasyPanel).
 
 ## Prasyarat
 
-- **Node.js 20.19+** (Vite 7 tidak mendukung Node 18). Untuk produksi: Docker + Docker Compose.
+- **Node.js 22.12+** (syarat vitest 5; CI dan image Docker memakai Node 26). Untuk produksi: Docker + Docker Compose.
 
 ## Pengembangan lokal
 
@@ -22,7 +22,7 @@ npm ci
 npm run dev                 # Vite dev server di http://localhost:8080
 ```
 
-Skrip lain: `npm run build` (build produksi), `npm run preview`, `npm run lint`.
+Skrip lain: `npm run build` (build produksi), `npm run preview`, `npm run lint`, `npm test` (vitest).
 
 ## Deploy ke VPS (Docker Compose)
 
@@ -60,5 +60,5 @@ src/
   services/     integrasi equran
   lib/          supabase client, config, utils
 supabase/       migrations
-backend-example/ Express proxy equran.id (container qiraati-api)
+nginx.conf      SPA + proxy equran.id (produksi)
 ```

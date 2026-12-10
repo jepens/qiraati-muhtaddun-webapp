@@ -4,42 +4,20 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { useParams, useNavigate } from 'react-router-dom';
-import { API_BASE_URL } from '@/lib/config';
-
-interface DoaDetailData {
-    id: string;
-    nama: string;
-    ar: string;
-    tr: string;
-    idn: string;
-    tentang: string;
-    grup: string;
-    source?: string;
-}
-
-interface DoaListItem {
-    id: string;
-    nama: string;
-    grup: string;
-    tag?: string[];
-}
+import { fetchDoaDetail, fetchDoaList, type Doa } from '@/services/doaService';
 
 const DoaDetail: React.FC = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const [doa, setDoa] = useState<DoaDetailData | null>(null);
+    const [doa, setDoa] = useState<Doa | null>(null);
     const [loading, setLoading] = useState(true);
     const { toast } = useToast();
-    const [allDoas, setAllDoas] = useState<DoaListItem[]>([]);
+    const [allDoas, setAllDoas] = useState<Doa[]>([]);
 
     useEffect(() => {
         const fetchAllDoas = async () => {
             try {
-                const response = await fetch(`${API_BASE_URL}/doa`);
-                if (response.ok) {
-                    const result = await response.json();
-                    setAllDoas(Array.isArray(result) ? result : (result.data || []));
-                }
+                setAllDoas(await fetchDoaList());
             } catch (error) {
                 console.error('Error fetching all doas:', error);
             }
@@ -65,23 +43,12 @@ const DoaDetail: React.FC = () => {
     }, [doa, allDoas]);
 
     useEffect(() => {
-        const fetchDoaDetail = async () => {
+        const loadDoa = async () => {
             try {
                 setLoading(true);
                 if (!id) return;
 
-                const response = await fetch(`${API_BASE_URL}/doa/${id}`);
-
-                if (!response.ok) {
-                    throw new Error('Failed to fetch doa detail');
-                }
-
-                const result = await response.json();
-                // Adjust based on actual API response structure
-                // Assuming result.data contains the info or result itself
-                const data = result.data || result;
-
-                setDoa(data);
+                setDoa(await fetchDoaDetail(id));
             } catch (error) {
                 console.error('Error fetching doa detail:', error);
                 toast({
@@ -94,7 +61,7 @@ const DoaDetail: React.FC = () => {
             }
         };
 
-        fetchDoaDetail();
+        loadDoa();
     }, [id, toast]);
 
     useEffect(() => {
