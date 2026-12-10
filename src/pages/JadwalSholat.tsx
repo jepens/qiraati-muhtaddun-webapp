@@ -29,6 +29,11 @@ const MONTHS = [
   "Juli", "Agustus", "September", "Oktober", "November", "Desember"
 ];
 
+// Lokasi Masjid Al-Muhtaddun (Ciracas, Jakarta Timur). API jadwal shalat equran.id
+// hanya menyediakan satu entri "Kota Jakarta" untuk seluruh daratan DKI Jakarta.
+const MOSQUE_PROVINCE = 'DKI Jakarta';
+const MOSQUE_CITY = 'Kota Jakarta';
+
 const JadwalSholat: React.FC = () => {
   const { toast } = useToast();
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -58,18 +63,21 @@ const JadwalSholat: React.FC = () => {
       const data = await getProvinces();
       setProvinces(data);
 
-      if (savedProvince && data.includes(savedProvince)) {
-        setSelectedProvince(savedProvince);
-        // Fetch cities for saved province
-        const cityData = await getCities(savedProvince);
-        setCities(cityData);
+      // Kunjungan pertama (belum ada lokasi tersimpan): pakai lokasi masjid, supaya
+      // jadwal langsung tampil tanpa pengunjung harus memilih apa pun.
+      const hasSavedProvince = !!savedProvince && data.includes(savedProvince);
+      const province = hasSavedProvince
+        ? savedProvince
+        : data.find(p => p === MOSQUE_PROVINCE);
+      if (!province) return;
 
-        if (savedCity && cityData.includes(savedCity)) {
-          setSelectedCity(savedCity);
-        }
-      } else if (data.length > 0) {
-        const jakarta = data.find(p => p.toLowerCase().includes('jakarta'));
-        if (jakarta) setSelectedProvince(jakarta);
+      setSelectedProvince(province);
+      const cityData = await getCities(province);
+      setCities(cityData);
+
+      const city = hasSavedProvince ? savedCity : MOSQUE_CITY;
+      if (city && cityData.includes(city)) {
+        setSelectedCity(city);
       }
     };
 

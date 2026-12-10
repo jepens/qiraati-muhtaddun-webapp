@@ -2,10 +2,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/use-auth';
 
+export type GameType = 'tebak-ayat' | 'memory-card' | 'sambung-ayat';
+
 export interface GameScore {
     id: string;
     user_id: string;
-    game_type: 'tebak-ayat' | 'memory-card';
+    user_name: string;
+    game_type: GameType;
     score: number;
     correct_answers: number;
     total_questions: number;
@@ -16,7 +19,6 @@ export interface GameScore {
 
 export interface LeaderboardEntry {
     user_id: string;
-    user_email: string;
     user_name: string;
     total_games: number;
     total_correct: number;
@@ -30,7 +32,7 @@ export function useGameScores() {
     const { user } = useAuth();
 
     const saveScore = useCallback(async (data: {
-        game_type: 'tebak-ayat' | 'memory-card' | 'sambung-ayat';
+        game_type: GameType;
         score: number;
         correct_answers: number;
         total_questions: number;
@@ -39,17 +41,12 @@ export function useGameScores() {
     }) => {
         if (!user) return null;
 
-        // Get display name from user metadata (Google OAuth provides full_name)
-        const displayName = user.user_metadata?.full_name
-            || user.user_metadata?.name
-            || user.email?.split('@')[0]
-            || `Pemain ${user.id.slice(0, 4).toUpperCase()}`;
-
+        // user_name dan played_at sengaja tidak dikirim: keduanya diisi oleh trigger di
+        // database (nama dari akun, waktu dari server), sehingga tidak bisa dipalsukan.
         const { data: result, error } = await supabase
             .from('game_scores')
             .insert({
                 user_id: user.id,
-                user_name: displayName,
                 ...data,
             })
             .select()
@@ -63,77 +60,35 @@ export function useGameScores() {
         return result;
     }, [user]);
 
+    // Leaderboard bulan berjalan, diagregasi di database lewat RPC get_leaderboard
+    // (lihat supabase/migrations/20261210090000_create_user_feature_tables.sql).
     const getLeaderboard = useCallback(async (
-        gameType: 'tebak-ayat' | 'memory-card' | 'sambung-ayat',
+        gameType: GameType,
         limit = 10
     ): Promise<LeaderboardEntry[]> => {
-        // Get current month start
-        const now = new Date();
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-
-        const { data, error } = await supabase
-            .from('game_scores')
-            .select('user_id, user_name, score, correct_answers, total_questions, accuracy, time_seconds')
-            .eq('game_type', gameType)
-            .gte('played_at', monthStart)
-            .order('score', { ascending: false });
+        const { data, error } = await supabase.rpc('get_leaderboard', {
+            p_game_type: gameType,
+            p_limit: limit,
+        });
 
         if (error || !data) {
             console.error('Error fetching leaderboard:', error);
             return [];
         }
 
-        // Aggregate by user
-        const userMap = new Map<string, {
-            user_id: string;
-            user_name: string;
-            total_games: number;
-            total_correct: number;
-            total_questions: number;
-            best_score: number;
-            best_accuracy: number;
-            total_time: number;
-        }>();
-
-        data.forEach((entry) => {
-            const existing = userMap.get(entry.user_id);
-            if (existing) {
-                existing.total_games += 1;
-                existing.total_correct += entry.correct_answers;
-                existing.total_questions += entry.total_questions;
-                existing.best_score = Math.max(existing.best_score, entry.score);
-                existing.best_accuracy = Math.max(existing.best_accuracy, Number(entry.accuracy));
-                existing.total_time += entry.time_seconds;
-                // Keep the most recent non-empty name
-                if (entry.user_name && entry.user_name.trim()) {
-                    existing.user_name = entry.user_name;
-                }
-            } else {
-                userMap.set(entry.user_id, {
-                    user_id: entry.user_id,
-                    user_name: entry.user_name || `Pemain ${entry.user_id.slice(0, 4).toUpperCase()}`,
-                    total_games: 1,
-                    total_correct: entry.correct_answers,
-                    total_questions: entry.total_questions,
-                    best_score: entry.score,
-                    best_accuracy: Number(entry.accuracy),
-                    total_time: entry.time_seconds,
-                });
-            }
-        });
-
-        // Convert to array, sort by best_score, take top N
-        const leaderboard = Array.from(userMap.values())
-            .sort((a, b) => b.best_score - a.best_score)
-            .slice(0, limit);
-
-        return leaderboard.map(entry => ({
-            ...entry,
-            user_email: '',
+        return (data as LeaderboardEntry[]).map((entry) => ({
+            user_id: entry.user_id,
+            user_name: entry.user_name,
+            total_games: Number(entry.total_games),
+            total_correct: Number(entry.total_correct),
+            total_questions: Number(entry.total_questions),
+            best_score: Number(entry.best_score),
+            best_accuracy: Number(entry.best_accuracy),
+            total_time: Number(entry.total_time),
         }));
     }, []);
 
-    const getUserStats = useCallback(async (gameType?: 'tebak-ayat' | 'memory-card' | 'sambung-ayat') => {
+    const getUserStats = useCallback(async (gameType?: GameType) => {
         if (!user) return null;
 
         let query = supabase
@@ -176,7 +131,7 @@ export function useGameScores() {
     return { saveScore, getLeaderboard, getUserStats };
 }
 
-export function useLeaderboard(gameType: 'tebak-ayat' | 'memory-card' | 'sambung-ayat') {
+export function useLeaderboard(gameType: GameType) {
     const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
     const [loading, setLoading] = useState(true);
     const { getLeaderboard } = useGameScores();

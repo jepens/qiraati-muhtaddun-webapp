@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import type { Album, Photo } from '@/types/database.types';
 import { GalleryContext } from '@/contexts/gallery-context';
+import { removeGalleryPhotos } from '@/lib/photoStorage';
 
 const GALLERY_KEY = ['gallery'] as const;
 
@@ -71,8 +72,12 @@ export const GalleryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
 
     const deleteAlbum = async (id: string) => {
+        // Baris foto ikut terhapus oleh "on delete cascade"; berkasnya di Storage tidak,
+        // jadi catat URL-nya dulu dan hapus berkasnya setelah baris album terhapus.
+        const photoUrls = albums.find(album => album.id === id)?.photos?.map(photo => photo.image_url) ?? [];
         const { error } = await supabase.from('albums').delete().eq('id', id);
         if (error) { console.error('Error deleting album:', error); throw error; }
+        await removeGalleryPhotos(photoUrls);
         await invalidate();
     };
 
@@ -86,9 +91,13 @@ export const GalleryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         await invalidate();
     };
 
-    const deletePhotoFromAlbum = async (_albumId: string, photoId: string) => {
+    const deletePhotoFromAlbum = async (albumId: string, photoId: string) => {
+        const photoUrl = albums
+            .find(album => album.id === albumId)?.photos
+            ?.find(photo => photo.id === photoId)?.image_url;
         const { error } = await supabase.from('photos').delete().eq('id', photoId);
         if (error) { console.error('Error deleting photo:', error); throw error; }
+        if (photoUrl) await removeGalleryPhotos([photoUrl]);
         await invalidate();
     };
 

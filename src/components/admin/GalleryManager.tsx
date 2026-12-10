@@ -5,10 +5,12 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Plus, Pencil, Trash, Image, X, Eye } from 'lucide-react';
+import { Plus, Pencil, Trash, Image, X, Eye, Loader2 } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { Album, Photo } from '@/types/database.types';
+import { useToast } from '@/hooks/use-toast';
+import { PhotoUploadError, removeGalleryPhotos, uploadGalleryPhoto } from '@/lib/photoStorage';
 
 const GalleryManager = () => {
   const { albums, addAlbum, updateAlbum, deleteAlbum, addPhotosToAlbum, deletePhotoFromAlbum, updatePhotoInAlbum } = useGallery();
@@ -17,7 +19,13 @@ const GalleryManager = () => {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false);
   const [albumToDelete, setAlbumToDelete] = React.useState<Album | null>(null);
   const [previewPhoto, setPreviewPhoto] = React.useState<(Photo & { albumTitle: string }) | null>(null);
+  const [upload, setUpload] = React.useState<{ albumId: string; done: number; total: number } | null>(null);
+  // Satu input berkas untuk semua album; album tujuan dicatat saat tombolnya diklik.
+  // (Dulu ref yang sama dipasang di input setiap album, sehingga foto selalu masuk
+  // ke album terakhir.)
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const uploadAlbumIdRef = React.useRef<string | null>(null);
+  const { toast } = useToast();
 
   const handleNewAlbum = () => {
     setSelectedAlbum({
@@ -30,7 +38,11 @@ const GalleryManager = () => {
 
   const handleSaveAlbum = () => {
     if (!selectedAlbum?.title || !selectedAlbum?.description || !selectedAlbum?.date) {
-      alert('Mohon lengkapi semua field yang diperlukan');
+      toast({
+        variant: 'destructive',
+        title: 'Data belum lengkap',
+        description: 'Judul, deskripsi, dan tanggal album wajib diisi.',
+      });
       return;
     }
 
@@ -57,36 +69,78 @@ const GalleryManager = () => {
     setIsDeleteDialogOpen(true);
   };
 
-  const confirmDelete = () => {
-    if (albumToDelete) {
-      deleteAlbum(albumToDelete.id);
-      setIsDeleteDialogOpen(false);
-      setAlbumToDelete(null);
+  const confirmDelete = async () => {
+    if (!albumToDelete) return;
+    const album = albumToDelete;
+    setIsDeleteDialogOpen(false);
+    setAlbumToDelete(null);
+    try {
+      await deleteAlbum(album.id);
+    } catch {
+      toast({ variant: 'destructive', title: 'Gagal menghapus album', description: 'Silakan coba lagi.' });
     }
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, albumId: string) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    const newPhotos: { image_url: string; caption: string }[] = [];
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const reader = new FileReader();
-
-      const result = await new Promise((resolve) => {
-        reader.onloadend = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
-
-      newPhotos.push({
-        image_url: result as string,
-        caption: '',
-      });
+  const handleDeletePhoto = async (albumId: string, photoId: string) => {
+    try {
+      await deletePhotoFromAlbum(albumId, photoId);
+    } catch {
+      toast({ variant: 'destructive', title: 'Gagal menghapus foto', description: 'Silakan coba lagi.' });
     }
+  };
 
-    addPhotosToAlbum(albumId, newPhotos);
-    e.target.value = ''; // Reset input
+  const openFilePicker = (albumId: string) => {
+    uploadAlbumIdRef.current = albumId;
+    fileInputRef.current?.click();
+  };
+
+  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const albumId = uploadAlbumIdRef.current;
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = ''; // supaya berkas yang sama bisa dipilih lagi
+    if (!albumId || files.length === 0) return;
+
+    const uploadedUrls: string[] = [];
+    const failed: string[] = [];
+    setUpload({ albumId, done: 0, total: files.length });
+    try {
+      for (const [index, file] of files.entries()) {
+        try {
+          uploadedUrls.push(await uploadGalleryPhoto(albumId, file));
+        } catch (error) {
+          console.error('Error uploading photo:', error);
+          failed.push(error instanceof PhotoUploadError ? `${file.name}: ${error.message}` : file.name);
+        }
+        setUpload({ albumId, done: index + 1, total: files.length });
+      }
+
+      if (uploadedUrls.length > 0) {
+        try {
+          await addPhotosToAlbum(albumId, uploadedUrls.map(image_url => ({ image_url, caption: '' })));
+        } catch {
+          // Baris database gagal dibuat: hapus lagi berkasnya supaya tidak tertinggal di Storage.
+          await removeGalleryPhotos(uploadedUrls);
+          toast({
+            variant: 'destructive',
+            title: 'Gagal menyimpan foto',
+            description: 'Foto tidak tersimpan. Silakan coba lagi.',
+          });
+          return;
+        }
+      }
+
+      if (failed.length > 0) {
+        toast({
+          variant: 'destructive',
+          title: `${failed.length} dari ${files.length} foto gagal diunggah`,
+          description: failed.slice(0, 3).join(' • ') + (failed.length > 3 ? ' • …' : ''),
+        });
+      } else {
+        toast({ title: 'Foto ditambahkan', description: `${uploadedUrls.length} foto berhasil diunggah.` });
+      }
+    } finally {
+      setUpload(null);
+    }
   };
 
   const handlePhotoClick = (photo: Photo, album: Album) => {
@@ -105,6 +159,15 @@ const GalleryManager = () => {
 
   return (
     <div className="space-y-6">
+      <input
+        type="file"
+        ref={fileInputRef}
+        className="hidden"
+        accept="image/*"
+        multiple
+        onChange={handleFilesSelected}
+      />
+
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold">Manajemen Galeri</h2>
         <Button onClick={handleNewAlbum} className="bg-primary hover:bg-primary/90">
@@ -155,20 +218,22 @@ const GalleryManager = () => {
             <div className="mb-4">
               <Button
                 variant="outline"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => openFilePicker(album.id)}
+                disabled={upload !== null}
                 className="w-full justify-center py-8 border-dashed"
               >
-                <Image className="w-6 h-6 mr-2" />
-                Pilih Foto untuk Ditambahkan
+                {upload?.albumId === album.id ? (
+                  <>
+                    <Loader2 className="w-6 h-6 mr-2 animate-spin" />
+                    Mengunggah {upload.done}/{upload.total} foto…
+                  </>
+                ) : (
+                  <>
+                    <Image className="w-6 h-6 mr-2" />
+                    Pilih Foto untuk Ditambahkan
+                  </>
+                )}
               </Button>
-              <input
-                type="file"
-                ref={fileInputRef}
-                className="hidden"
-                accept="image/*"
-                multiple
-                onChange={(e) => handleFileChange(e, album.id)}
-              />
             </div>
 
             <ScrollArea className="h-[400px] rounded-md border">
@@ -195,7 +260,7 @@ const GalleryManager = () => {
                         variant="ghost"
                         size="icon"
                         className="text-white hover:bg-white/20"
-                        onClick={() => deletePhotoFromAlbum(album.id, photo.id)}
+                        onClick={() => handleDeletePhoto(album.id, photo.id)}
                         aria-label="Hapus foto"
                       >
                         <Trash className="w-5 h-5" />
