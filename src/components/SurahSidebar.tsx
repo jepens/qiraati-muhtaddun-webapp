@@ -27,7 +27,7 @@ const SurahSidebar: React.FC<SurahSidebarProps> = ({ surahs, currentNomor, loadi
     }, [surahs, search]);
 
     return (
-        <aside className="hidden lg:flex flex-col w-64 xl:w-72 border-r border-border/30 bg-card/50 h-[calc(100vh-4rem)] sticky top-16">
+        <aside className="hidden lg:flex flex-col w-64 xl:w-72 border-r border-border/30 bg-card/50 h-screen sticky top-0">
             {/* Header */}
             <div className="p-4 border-b border-border/30">
                 <h2 className="font-bold text-foreground mb-3">Daftar Surat</h2>
