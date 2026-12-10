@@ -15,7 +15,6 @@ docker-compose -f docker-compose.dev.yml ps
 
 Write-Host "✅ Development environment is ready!" -ForegroundColor Green
 Write-Host "🌐 Frontend: http://localhost:3000" -ForegroundColor Cyan
-Write-Host "🔧 Backend API: http://localhost:3001" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "To stop development environment:" -ForegroundColor Yellow
 Write-Host "  docker-compose -f docker-compose.dev.yml down" -ForegroundColor Gray 

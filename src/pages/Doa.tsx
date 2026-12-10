@@ -13,15 +13,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { Link } from 'react-router-dom';
 import Fuse from 'fuse.js';
-import { API_BASE_URL } from '@/lib/config';
-
-interface DoaItem {
-    id: string;
-    nama: string;
-    tentang?: string;
-    tag?: string[];
-    grup?: string;
-}
+import { fetchDoaList, type Doa as DoaItem } from '@/services/doaService';
 
 const Doa: React.FC = () => {
     const [doas, setDoas] = useState<DoaItem[]>([]);
@@ -39,24 +31,7 @@ const Doa: React.FC = () => {
         const fetchDoas = async () => {
             try {
                 setLoading(true);
-                const response = await fetch(`${API_BASE_URL}/doa`);
-
-                if (!response.ok) {
-                    throw new Error('Failed to fetch doa list');
-                }
-
-                const result = await response.json();
-                let data: DoaItem[] = [];
-                if (Array.isArray(result)) {
-                    data = result;
-                } else if (result.data && Array.isArray(result.data)) {
-                    data = result.data;
-                } else {
-                    console.error("Unknown API format:", result);
-                    data = [];
-                }
-
-                setDoas(data);
+                setDoas(await fetchDoaList());
             } catch (error) {
                 console.error('Error fetching doas:', error);
                 toast({

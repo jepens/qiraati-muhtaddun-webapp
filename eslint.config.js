@@ -5,7 +5,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default [
-  { ignores: ["dist", "dev-dist", "backend-example", "setup-vps.sh", "supabase/functions"] },
+  { ignores: ["dist", "dev-dist", "setup-vps.sh", "supabase/functions"] },
   js.configs.recommended,
   {
     files: ["vite.config.ts", "vitest.config.ts", "tailwind.config.ts"],

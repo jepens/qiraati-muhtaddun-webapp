@@ -30,6 +30,13 @@ export default defineConfig(({ mode }) => {
         rewrite: (path) => path.replace(/^\/equran-api/, ''),
         secure: true,
       },
+      // Doa harian (src/services/doaService.ts). Di produksi jalur ini dilayani nginx.
+      '/equran-doa': {
+        target: 'https://equran.id/api/doa',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/equran-doa/, ''),
+        secure: true,
+      },
       // Semantic ayat search endpoint (useVectorSearch: Qiraati page + SearchWidget) —
       // proxied to avoid CORS preflight.
       '/equran-vector': {
@@ -118,6 +125,22 @@ export default defineConfig(({ mode }) => {
               expiration: {
                 maxEntries: 200,
                 maxAgeSeconds: 60 * 60 * 24 * 7 // 7 days
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
+          {
+            // Doa harian lewat proxy same-origin (/equran-doa dan /equran-doa/{id}).
+            // Cache tersendiri supaya 227 doa tidak menggusur surat dari quran-api-cache.
+            urlPattern: /\/equran-doa(?:[/?]|$)/,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'doa-api-cache',
+              expiration: {
+                maxEntries: 250,
+                maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
               },
               cacheableResponse: {
                 statuses: [0, 200]

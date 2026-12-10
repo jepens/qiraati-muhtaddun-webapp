@@ -17,7 +17,6 @@ docker-compose -f docker-compose.dev.yml ps
 
 echo "✅ Development environment is ready!"
 echo "🌐 Frontend: http://localhost:3000"
-echo "🔧 Backend API: http://localhost:3001"
 echo ""
 echo "To stop development environment:"
 echo "  docker-compose -f docker-compose.dev.yml down" 
