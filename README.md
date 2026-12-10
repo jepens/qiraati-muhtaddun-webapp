@@ -12,7 +12,7 @@ doa, jadwal sholat, galeri, dan game hafalan.
 
 ## Prasyarat
 
-- **Node.js 20.19+** (Vite 7 tidak mendukung Node 18). Untuk produksi: Docker + Docker Compose.
+- **Node.js 22.12+** (syarat vitest 5; CI dan image Docker memakai Node 26). Untuk produksi: Docker + Docker Compose.
 
 ## Pengembangan lokal
 

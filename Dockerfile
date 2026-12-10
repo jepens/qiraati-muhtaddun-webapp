@@ -1,6 +1,7 @@
 # Multi-stage build untuk optimasi production
-# Node 20: Vite 7 requires Node 20.19+ / 22.12+ (Node 18 is EOL and unsupported).
-FROM node:20-alpine AS builder
+# Node 26 (LTS until April 2029). Node 20 reached end of life in April 2026.
+# Keep in step with node-version in .github/workflows/ci.yml.
+FROM node:26-alpine AS builder
 
 # Set working directory
 WORKDIR /app
