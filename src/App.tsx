@@ -6,8 +6,6 @@ import { Toaster as RadixToaster } from '@/components/ui/toaster';
 import Layout from '@/components/Layout';
 import AdminRoute from '@/components/AdminRoute';
 import { AuthProvider } from '@/providers/auth-provider';
-import { ActivitiesProvider } from '@/providers/activities-provider';
-import { GalleryProvider } from '@/providers/gallery-provider';
 import { SmartReaderProvider } from '@/providers/SmartReaderContext';
 import LoadingFallback from '@/components/LoadingFallback';
 import { PWAPrompt } from '@/components/PWAPrompt';
@@ -49,51 +47,47 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <Router>
         <AuthProvider>
-          <ActivitiesProvider>
-            <GalleryProvider>
-              <SmartReaderProvider>
-                <ErrorBoundary>
-                <Suspense fallback={<LoadingFallback />}>
-                  <Routes>
-                    <Route element={<Layout />}>
-                      <Route path="/" element={<Homepage />} />
-                      <Route path="/qiraati" element={<Qiraati />} />
-                      <Route path="/qiraati/surat/:id" element={<SurahDetail />} />
-                      <Route path="/game" element={<GameLayout />}>
-                        <Route index element={<GameHub />} />
-                        <Route path="tebak-ayat" element={<TebakAyat />} />
-                        <Route path="memory-card" element={<MemoryCard />} />
-                        <Route path="sambung-ayat" element={<SambungAyat />} />
-                      </Route>
-                      <Route path="/jadwal-sholat" element={<JadwalSholat />} />
-                      <Route path="/kegiatan" element={<Kegiatan />} />
-                      <Route path="/galeri" element={<Galeri />} />
-                      <Route path="/tentang-kami" element={<TentangKami />} />
-                      <Route path="/login" element={<Login />} />
-                      <Route path="/doa" element={<Doa />} />
-                      <Route path="/doa/:id" element={<DoaDetail />} />
-                      <Route path="/bookmark" element={<Bookmark />} />
-                      <Route path="/progress" element={<ProgressPage />} />
-                      <Route path="*" element={<NotFound />} />
+          <SmartReaderProvider>
+            <ErrorBoundary>
+              <Suspense fallback={<LoadingFallback />}>
+                <Routes>
+                  <Route element={<Layout />}>
+                    <Route path="/" element={<Homepage />} />
+                    <Route path="/qiraati" element={<Qiraati />} />
+                    <Route path="/qiraati/surat/:id" element={<SurahDetail />} />
+                    <Route path="/game" element={<GameLayout />}>
+                      <Route index element={<GameHub />} />
+                      <Route path="tebak-ayat" element={<TebakAyat />} />
+                      <Route path="memory-card" element={<MemoryCard />} />
+                      <Route path="sambung-ayat" element={<SambungAyat />} />
                     </Route>
-                    {/* Admin routes — outside Layout to use its own sidebar layout */}
-                    <Route
-                      path="/admin/*"
-                      element={
-                        <AdminRoute>
-                          <Dashboard />
-                        </AdminRoute>
-                      }
-                    />
-                  </Routes>
-                </Suspense>
-                </ErrorBoundary>
-                <PWAPrompt />
-                <Toaster />
-                <RadixToaster />
-              </SmartReaderProvider>
-            </GalleryProvider>
-          </ActivitiesProvider>
+                    <Route path="/jadwal-sholat" element={<JadwalSholat />} />
+                    <Route path="/kegiatan" element={<Kegiatan />} />
+                    <Route path="/galeri" element={<Galeri />} />
+                    <Route path="/tentang-kami" element={<TentangKami />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/doa" element={<Doa />} />
+                    <Route path="/doa/:id" element={<DoaDetail />} />
+                    <Route path="/bookmark" element={<Bookmark />} />
+                    <Route path="/progress" element={<ProgressPage />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Route>
+                  {/* Admin routes — outside Layout to use its own sidebar layout */}
+                  <Route
+                    path="/admin/*"
+                    element={
+                      <AdminRoute>
+                        <Dashboard />
+                      </AdminRoute>
+                    }
+                  />
+                </Routes>
+              </Suspense>
+            </ErrorBoundary>
+            <PWAPrompt />
+            <Toaster />
+            <RadixToaster />
+          </SmartReaderProvider>
         </AuthProvider>
       </Router>
     </QueryClientProvider>

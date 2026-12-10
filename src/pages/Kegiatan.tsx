@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Calendar, Clock, MapPin, Search } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -17,12 +17,12 @@ const categoryColors = {
 };
 
 const Kegiatan: React.FC = () => {
-  const { getActiveActivities, isLoading, error } = useActivities();
+  const { activities: allActivities, isLoading, error } = useActivities();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'date' | 'category'>('date');
 
-  const activities = getActiveActivities();
+  const activities = useMemo(() => allActivities.filter(activity => activity.is_active), [allActivities]);
 
   // Filter and sort activities
   const filteredActivities = activities
