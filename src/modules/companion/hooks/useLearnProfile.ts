@@ -9,7 +9,7 @@ import {
 } from '../services/learnProfileService';
 import type { LearnProfile, Level, PlacementAnswers } from '../types';
 
-const learnProfileKey = (userId: string | undefined) => ['learn-profile', userId] as const;
+export const learnProfileKey = (userId: string | undefined) => ['learn-profile', userId] as const;
 
 /** The signed-in user's learning profile; `profile` is null for visitors and before the first start. */
 export function useLearnProfile() {
