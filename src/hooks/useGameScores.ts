@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/use-auth';
+import { canPostScore } from '@/lib/gameScores';
 
 export type GameType = 'tebak-ayat' | 'memory-card' | 'sambung-ayat';
 
@@ -39,7 +40,9 @@ export function useGameScores() {
         accuracy: number;
         time_seconds: number;
     }) => {
-        if (!user) return null;
+        // Tamu (pengguna anonim dari /belajar) boleh bermain, tetapi skornya tidak dikirim:
+        // papan peringkat hanya untuk akun terdaftar, dan database juga menolaknya.
+        if (!user || !canPostScore(user)) return null;
 
         // user_name dan played_at sengaja tidak dikirim: keduanya diisi oleh trigger di
         // database (nama dari akun, waktu dari server), sehingga tidak bisa dipalsukan.
