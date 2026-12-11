@@ -1,3 +1,5 @@
+import { PAUSE_OPTIONS, REPEAT_OPTIONS, type MemorizeSettings } from '@/lib/memorize';
+
 export type ReaderFontSize = 'sm' | 'md' | 'lg' | 'xl';
 
 export const READER_FONT_SIZES: ReaderFontSize[] = ['sm', 'md', 'lg', 'xl'];
@@ -41,6 +43,7 @@ export const nextReaderTheme = (theme: ReaderTheme): ReaderTheme =>
 
 const FONT_SIZE_KEY = 'qiraati-font-size';
 const THEME_KEY = 'qiraati-reader-theme';
+const MEMORIZE_KEY = 'qiraati-memorize';
 const AUTO_CONTINUE_KEY = 'qiraati-audio-auto-continue';
 
 const readItem = (key: string): string | null => {
@@ -72,6 +75,25 @@ export const loadReaderTheme = (): ReaderTheme => {
 };
 
 export const saveReaderTheme = (theme: ReaderTheme): void => writeItem(THEME_KEY, theme);
+
+/** Pilihan mode hafalan yang dibawa antar-surat. Rentang ayat berlaku per surat, jadi tidak disimpan. */
+export type MemorizePrefs = Pick<MemorizeSettings, 'repeatEach' | 'pause'>;
+
+export const loadMemorizePrefs = (): MemorizePrefs => {
+  const fallback: MemorizePrefs = { repeatEach: 1, pause: 'none' };
+  try {
+    const saved = JSON.parse(readItem(MEMORIZE_KEY) ?? 'null') as Partial<MemorizePrefs> | null;
+    if (!saved) return fallback;
+    const repeatEach = (REPEAT_OPTIONS as readonly number[]).includes(saved.repeatEach as number) ? (saved.repeatEach as number) : 1;
+    const pause = PAUSE_OPTIONS.some((option) => option.value === saved.pause) ? (saved.pause as MemorizePrefs['pause']) : 'none';
+    return { repeatEach, pause };
+  } catch {
+    return fallback;
+  }
+};
+
+export const saveMemorizePrefs = (prefs: MemorizePrefs): void =>
+  writeItem(MEMORIZE_KEY, JSON.stringify({ repeatEach: prefs.repeatEach, pause: prefs.pause }));
 
 /** Audio per ayat lanjut ke ayat berikutnya, kecuali pengguna mematikannya. */
 export const loadAutoContinue = (): boolean => readItem(AUTO_CONTINUE_KEY) !== 'false';

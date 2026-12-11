@@ -6,10 +6,12 @@ import {
     READER_THEME_CLASS,
     loadAutoContinue,
     loadFontSize,
+    loadMemorizePrefs,
     loadReaderTheme,
     nextReaderTheme,
     saveAutoContinue,
     saveFontSize,
+    saveMemorizePrefs,
     saveReaderTheme,
 } from './readerSettings';
 
@@ -63,6 +65,16 @@ describe('pengaturan pembaca di localStorage', () => {
         expect(READER_THEME_CLASS.dark).toBe('');
         expect(READER_THEME_CLASS.light).toBe('reader-light');
         expect(READER_THEME_CLASS.contrast).toBe('reader-contrast');
+    });
+
+    it('pilihan mode hafalan tersimpan; nilai rusak atau asing kembali ke bawaan', () => {
+        expect(loadMemorizePrefs()).toEqual({ repeatEach: 1, pause: 'none' });
+        saveMemorizePrefs({ repeatEach: 5, pause: 'ayat' });
+        expect(loadMemorizePrefs()).toEqual({ repeatEach: 5, pause: 'ayat' });
+        store.set('qiraati-memorize', JSON.stringify({ repeatEach: 99, pause: 'lama' }));
+        expect(loadMemorizePrefs()).toEqual({ repeatEach: 1, pause: 'none' });
+        store.set('qiraati-memorize', '{rusak');
+        expect(loadMemorizePrefs()).toEqual({ repeatEach: 1, pause: 'none' });
     });
 
     it('audio lanjut otomatis menyala sampai pengguna mematikannya', () => {
