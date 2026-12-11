@@ -85,6 +85,13 @@ export default function Path() {
             </p>
             <p className="text-xs text-muted-foreground">pelajaran selesai</p>
           </div>
+          <Link
+            to={BELAJAR_PATHS.progress}
+            className="col-span-2 inline-flex items-center justify-end text-sm font-medium text-primary hover:underline"
+          >
+            Lihat kemajuan lengkap
+            <ArrowRight className="ml-1 h-4 w-4" />
+          </Link>
         </div>
       )}
 

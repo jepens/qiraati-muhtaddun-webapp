@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import type { StreakState } from '../lib/streak';
-import type { Lesson, Level } from '../types';
+import type { Completion, Lesson, Level } from '../types';
 
 /** Lessons of a level in order. RLS returns published lessons, plus drafts for admins. */
 export async function fetchLessons(level: Level): Promise<Lesson[]> {
@@ -13,10 +13,24 @@ export async function fetchLessons(level: Level): Promise<Lesson[]> {
   return (data ?? []) as Lesson[];
 }
 
-export async function fetchCompletedLessonIds(userId: string): Promise<string[]> {
-  const { data, error } = await supabase.from('learn_completions').select('lesson_id').eq('user_id', userId);
+/** Every lesson of every level, for the progress page. */
+export async function fetchAllLessons(): Promise<Lesson[]> {
+  const { data, error } = await supabase
+    .from('learn_lessons')
+    .select('id, level, order_index, title, kind, content, status')
+    .order('level')
+    .order('order_index');
   if (error) throw error;
-  return (data ?? []).map((row: { lesson_id: string }) => row.lesson_id);
+  return (data ?? []) as Lesson[];
+}
+
+export async function fetchCompletions(userId: string): Promise<Completion[]> {
+  const { data, error } = await supabase
+    .from('learn_completions')
+    .select('lesson_id, completed_at')
+    .eq('user_id', userId);
+  if (error) throw error;
+  return (data ?? []) as Completion[];
 }
 
 /** Records the first completion; repeating a lesson leaves the original row as it is. */

@@ -20,6 +20,12 @@ export interface LearnProfile {
 
 export type LessonKind = 'letter' | 'drill' | 'reading';
 
+/** A row of public.learn_completions: the first time a lesson was finished. */
+export interface Completion {
+  lesson_id: string;
+  completed_at: string;
+}
+
 /** A row of public.learn_lessons; `content` is checked with parseLessonContent() before use. */
 export interface Lesson {
   id: string;

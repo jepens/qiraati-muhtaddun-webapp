@@ -4,6 +4,7 @@ export const BELAJAR_PATHS = {
   landing: '/belajar',
   placement: '/belajar/penempatan',
   path: '/belajar/jalur',
+  progress: '/belajar/kemajuan',
 } as const;
 
 /** Where a learner continues: the placement test until it is done, then their learning path. */
