@@ -33,6 +33,7 @@ import { useBookmarks } from '@/hooks/useBookmarks';
 import { useLastRead } from '@/hooks/useLastRead';
 import { useReadingTracker } from '@/hooks/useReadingTracker';
 import { useAyatAudio } from '@/hooks/useAyatAudio';
+import { quranMediaTrack, useMediaSession } from '@/hooks/useMediaSession';
 import { useFaceScroll } from '@/hooks/useFaceScroll';
 import { useHandGesture } from '@/hooks/useHandGesture';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -318,8 +319,11 @@ const SurahDetail: React.FC = () => {
     try {
       const url = await getAudioFull(nomor, selectedQari);
       if (url && audioRef.current) {
-        audioRef.current.src = url;
-        audioRef.current.play().catch(console.error);
+        const audio = audioRef.current;
+        // Dijeda di tengah surat yang sama: lanjutkan dari posisi itu, jangan mulai dari awal.
+        const resumable = audio.src === url && !audio.ended && audio.currentTime > 0;
+        if (!resumable) audio.src = url;
+        audio.play().catch(console.error);
         setIsPlayingFull(true);
         isPlayingFullRef.current = true;
         haltAyatAudio();
@@ -530,6 +534,59 @@ const SurahDetail: React.FC = () => {
   const activeError = isHandMode ? handError : faceError;
 
   const isAudioActive = isPlayingFull || playingAyat !== null;
+
+  // ─── Layar kunci HP (Media Session) ───
+  // Audio terakhir yang diputar di surat ini, supaya layar kunci tetap menampilkannya saat dijeda
+  // dan tombol putar di sana bisa melanjutkannya.
+  const [lastAudio, setLastAudio] = useState<{ kind: 'ayat'; ayat: number } | { kind: 'full' } | null>(null);
+  useEffect(() => {
+    if (playingAyat !== null) setLastAudio({ kind: 'ayat', ayat: playingAyat });
+  }, [playingAyat]);
+  useEffect(() => {
+    if (isPlayingFull) setLastAudio({ kind: 'full' });
+  }, [isPlayingFull]);
+  useEffect(() => {
+    setLastAudio(null);
+  }, [nomor]);
+
+  const mediaIsFull = isPlayingFull || (playingAyat === null && lastAudio?.kind === 'full');
+  const mediaAyat = mediaIsFull ? null : playingAyat ?? (lastAudio?.kind === 'ayat' ? lastAudio.ayat : null);
+  const mediaTrack =
+    surahData && (isAudioActive || lastAudio)
+      ? quranMediaTrack({
+          surahName: surahData.namaLatin,
+          ayat: mediaAyat,
+          ayatCount: surahData.jumlahAyat,
+          qariName: qariMap[selectedQari],
+        })
+      : null;
+
+  const pauseAudio = useCallback(() => {
+    if (audioRef.current && isPlayingFullRef.current) {
+      audioRef.current.pause();
+      setIsPlayingFull(false);
+      isPlayingFullRef.current = false;
+    }
+    haltAyatAudio();
+  }, [haltAyatAudio]);
+
+  useMediaSession(mediaTrack, isAudioActive ? 'playing' : lastAudio ? 'paused' : 'none', {
+    play: () => {
+      if (isAudioActive) return;
+      if (lastAudio?.kind === 'full') void playFullSurahRef.current();
+      else if (lastAudio?.kind === 'ayat') playAyatRef.current(lastAudio.ayat);
+    },
+    pause: pauseAudio,
+    stop: () => {
+      stopAllAudio();
+      setLastAudio(null);
+    },
+    nexttrack:
+      mediaAyat !== null && surahData && mediaAyat < surahData.jumlahAyat
+        ? () => playAyatRef.current(mediaAyat + 1)
+        : null,
+    previoustrack: mediaAyat !== null && mediaAyat > 1 ? () => playAyatRef.current(mediaAyat - 1) : null,
+  });
 
   return (
     <div className={cn('flex bg-background text-foreground', !isSmartMode && 'min-h-screen', READER_THEME_CLASS[readerTheme])}>
