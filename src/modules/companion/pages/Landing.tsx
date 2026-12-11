@@ -105,7 +105,19 @@ export default function Landing() {
             {start.isPending ? null : <ArrowRight className="ml-2 h-4 w-4" />}
           </Button>
         )}
-        {!profile && !user && <p className="text-sm text-muted-foreground">Tanpa perlu membuat akun lebih dulu.</p>}
+        {!profile && !user && (
+          <p className="text-sm text-muted-foreground">
+            Tanpa perlu membuat akun lebih dulu. Dengan memulai, Anda menyetujui{' '}
+            <Link to="/syarat-ketentuan" className="underline underline-offset-4 hover:text-foreground">
+              Syarat &amp; Ketentuan
+            </Link>{' '}
+            dan{' '}
+            <Link to="/kebijakan-privasi" className="underline underline-offset-4 hover:text-foreground">
+              Kebijakan Privasi
+            </Link>
+            .
+          </p>
+        )}
         {start.isError && <StartError error={start.error} />}
       </div>
 

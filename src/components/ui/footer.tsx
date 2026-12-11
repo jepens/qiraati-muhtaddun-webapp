@@ -194,6 +194,11 @@ export const Footer = () => {
               <span>© {currentYear} Masjid Al-Muhtaddun.</span>
               <span className="hidden md:inline text-slate-700">•</span>
               <span>All rights reserved.</span>
+              <span className="hidden md:inline text-slate-700">•</span>
+              <span className="flex items-center gap-3">
+                <Link to="/kebijakan-privasi" className="hover:text-emerald-400 transition-colors">Kebijakan Privasi</Link>
+                <Link to="/syarat-ketentuan" className="hover:text-emerald-400 transition-colors">Syarat &amp; Ketentuan</Link>
+              </span>
             </div>
 
             <div className="flex items-center gap-2 text-sm text-slate-400 scroll-m-20">
