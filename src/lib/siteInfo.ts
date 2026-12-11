@@ -6,7 +6,7 @@ export const SITE_INFO = {
   /** Who is responsible for the site and its data (pengendali data pribadi). */
   operator: 'Pengurus Masjid Al-Muhtaddun',
   /** Where privacy questions and deletion requests go. */
-  contactEmail: 'almuhtadun.masjid@gmail.com',
+  contactEmail: 'atlastitried@gmail.com',
   address: 'Perum PTB, RT.6/RW.5, Kelapa Dua Wetan, Ciracas, Jakarta Timur 13730',
   /** Date the current privacy policy and terms take effect. */
   legalEffectiveDate: '11 Desember 2026',
