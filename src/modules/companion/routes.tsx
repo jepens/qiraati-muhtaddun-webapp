@@ -3,6 +3,7 @@ import Landing from './pages/Landing';
 import LessonPage from './pages/Lesson';
 import Path from './pages/Path';
 import Placement from './pages/Placement';
+import ProgressPage from './pages/Progress';
 
 /**
  * Route tree of the AI Qur'an Companion, mounted by the host at /belajar/* (lazy, so the host
@@ -15,6 +16,7 @@ export default function CompanionRoutes() {
       <Route path="penempatan" element={<Placement />} />
       <Route path="jalur" element={<Path />} />
       <Route path="pelajaran/:lessonId" element={<LessonPage />} />
+      <Route path="kemajuan" element={<ProgressPage />} />
       <Route path="*" element={<Navigate to="/belajar" replace />} />
     </Routes>
   );
