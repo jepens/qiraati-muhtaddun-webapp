@@ -11,6 +11,7 @@ import {
     LogOut,
     Landmark,
     Users,
+    GraduationCap,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import {
@@ -65,6 +66,14 @@ const navContent = [
         title: 'Tentang Kami',
         path: '/admin/tentang-kami',
         icon: Info,
+    },
+];
+
+const navCompanion = [
+    {
+        title: 'Kohort masjid',
+        path: '/admin/belajar',
+        icon: GraduationCap,
     },
 ];
 
@@ -153,6 +162,29 @@ const AdminSidebar: React.FC = () => {
                     <SidebarGroupContent>
                         <SidebarMenu>
                             {navContent.map((item) => (
+                                <SidebarMenuItem key={item.path}>
+                                    <SidebarMenuButton
+                                        asChild
+                                        isActive={isActive(item.path)}
+                                        tooltip={item.title}
+                                    >
+                                        <Link to={item.path}>
+                                            <item.icon />
+                                            <span>{item.title}</span>
+                                        </Link>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
+                            ))}
+                        </SidebarMenu>
+                    </SidebarGroupContent>
+                </SidebarGroup>
+
+                {/* AI Qur'an Companion */}
+                <SidebarGroup>
+                    <SidebarGroupLabel>Pendamping Belajar</SidebarGroupLabel>
+                    <SidebarGroupContent>
+                        <SidebarMenu>
+                            {navCompanion.map((item) => (
                                 <SidebarMenuItem key={item.path}>
                                     <SidebarMenuButton
                                         asChild
