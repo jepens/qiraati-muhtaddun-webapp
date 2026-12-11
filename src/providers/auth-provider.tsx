@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import { AuthContext } from '@/contexts/auth-context';
@@ -12,6 +12,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const [role, setRole] = useState<'admin' | 'user' | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    // The user whose role is loaded (or loading); lets repeated auth events for the same user
+    // pass without reloading.
+    const roleUserId = useRef<string | null>(null);
 
     const fetchRole = async (userId: string) => {
         try {
@@ -39,25 +42,40 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             const { data: { session } } = await supabase.auth.getSession();
             setUser(session?.user ?? null);
             if (session?.user) {
+                roleUserId.current = session.user.id;
                 await fetchRole(session.user.id);
             }
             setIsLoading(false);
         };
         initSession();
 
-        // Listen for auth changes
+        // Listen for auth changes.
+        //
+        // supabase-js runs this callback while it holds its auth lock (on page load with a stored
+        // session, among others). Any Supabase call awaited here needs that same lock to read the
+        // session, so awaiting fetchRole() deadlocked: every visit with a saved login hung on the
+        // loading screen. The callback therefore only records the user and defers the query.
+        //
+        // SIGNED_IN also fires when the tab regains focus. Showing the loading state for the same
+        // user unmounted running games and lessons, so the role is reloaded only when the user
+        // actually changes.
         const {
             data: { subscription },
-        } = supabase.auth.onAuthStateChange(async (_event, session) => {
-            setUser(session?.user ?? null);
-            if (session?.user) {
-                setIsLoading(true);
-                await fetchRole(session.user.id);
-                setIsLoading(false);
-            } else {
+        } = supabase.auth.onAuthStateChange((_event, session) => {
+            const nextUser = session?.user ?? null;
+            setUser(nextUser);
+            if (!nextUser) {
+                roleUserId.current = null;
                 setRole(null);
                 setIsLoading(false);
+                return;
             }
+            if (nextUser.id === roleUserId.current) return;
+            roleUserId.current = nextUser.id;
+            setIsLoading(true);
+            setTimeout(() => {
+                void fetchRole(nextUser.id).finally(() => setIsLoading(false));
+            }, 0);
         });
 
         return () => subscription.unsubscribe();
