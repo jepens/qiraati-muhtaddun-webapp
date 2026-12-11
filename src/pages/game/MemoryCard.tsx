@@ -22,6 +22,7 @@ import {
     Users,
 } from 'lucide-react';
 import LoginRequiredDialog from '@/components/LoginRequiredDialog';
+import { GuestScoreNotice } from '@/components/GuestScoreNotice';
 
 interface MemoryCardData {
     id: number;
@@ -443,6 +444,7 @@ const MemoryCard: React.FC = () => {
 
                         {/* Start Game Button */}
                         <div className="text-center mb-10">
+                            <GuestScoreNotice className="mb-4" />
                             <Button
                                 onClick={startGame}
                                 size="lg"
@@ -695,6 +697,7 @@ const MemoryCard: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
+                            <GuestScoreNotice className="mt-4" />
                             <div className="flex gap-3 pt-4">
                                 <Button
                                     onClick={startGame}

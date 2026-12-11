@@ -29,6 +29,7 @@ import {
     Users,
 } from 'lucide-react';
 import LoginRequiredDialog from '@/components/LoginRequiredDialog';
+import { GuestScoreNotice } from '@/components/GuestScoreNotice';
 import type { Surat } from '@/types/quran';
 
 interface Question {
@@ -532,6 +533,7 @@ const TebakAyat: React.FC = () => {
 
                     {/* Start Button */}
                     <div className="text-center mb-10">
+                        <GuestScoreNotice className="mb-4" />
                         <Button
                             size="lg"
                             onClick={startGame}
@@ -890,6 +892,7 @@ const TebakAyat: React.FC = () => {
                             {motivation.text} {motivation.emoji}
                         </p>
 
+                        <GuestScoreNotice className="mb-4" />
                         <div className="flex gap-3 justify-center">
                             <Button
                                 onClick={startGame}

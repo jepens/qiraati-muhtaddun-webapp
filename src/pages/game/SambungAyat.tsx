@@ -23,6 +23,7 @@ import {
     Users,
 } from 'lucide-react';
 import LoginRequiredDialog from '@/components/LoginRequiredDialog';
+import { GuestScoreNotice } from '@/components/GuestScoreNotice';
 import type { Surat } from '@/types/quran';
 
 // ─── Interfaces ───
@@ -578,6 +579,7 @@ const SambungAyat: React.FC = () => {
 
                         {/* Start Button */}
                         <div className="text-center mb-10">
+                            <GuestScoreNotice className="mb-4" />
                             <Button
                                 onClick={startGame}
                                 size="lg"
@@ -918,6 +920,7 @@ const SambungAyat: React.FC = () => {
                                     <p className="text-muted-foreground">{performance.sub}</p>
                                 </div>
 
+                                <GuestScoreNotice className="mb-4" />
                                 <div className="flex items-center justify-center gap-4">
                                     <Button
                                         onClick={startGame}
