@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { captureLinkError, clearLinkPending, isLinkPending, markLinkPending, takeLinkResult } from './identityLink';
+import type { User } from '@supabase/supabase-js';
+import {
+  captureLinkError,
+  clearLinkPending,
+  isLinkPending,
+  markLinkPending,
+  missingGoogleProfile,
+  takeLinkResult,
+} from './identityLink';
 
 const memory = () => {
   const data: Record<string, string> = {};
@@ -73,5 +81,40 @@ describe('captureLinkError', () => {
     const s = memory();
     s.setItem('auth.link-result', 'not json');
     expect(takeLinkResult({ storage: s })).toBeNull();
+  });
+});
+
+describe('missingGoogleProfile', () => {
+  const googleData = { full_name: 'Siti Aminah', name: 'Siti Aminah', avatar_url: 'https://lh3.example/a.jpg', picture: 'https://lh3.example/a.jpg', email: 'x@example.test' };
+  const user = (overrides: Partial<User>) =>
+    ({
+      is_anonymous: false,
+      user_metadata: { email_verified: true },
+      identities: [{ provider: 'google', identity_data: googleData }],
+      ...overrides,
+    }) as unknown as User;
+
+  it('returns the Google name and photo a linked account lacks', () => {
+    expect(missingGoogleProfile(user({}))).toEqual({
+      full_name: 'Siti Aminah',
+      name: 'Siti Aminah',
+      avatar_url: 'https://lh3.example/a.jpg',
+      picture: 'https://lh3.example/a.jpg',
+    });
+  });
+
+  it('only adds what is missing, and nothing when all is there', () => {
+    expect(missingGoogleProfile(user({ user_metadata: { full_name: 'Nama Sendiri', name: 'Nama Sendiri' } }))).toEqual({
+      avatar_url: 'https://lh3.example/a.jpg',
+      picture: 'https://lh3.example/a.jpg',
+    });
+    expect(missingGoogleProfile(user({ user_metadata: { ...googleData } }))).toBeNull();
+  });
+
+  it('does nothing for guests, accounts without Google, or empty Google data', () => {
+    expect(missingGoogleProfile(null)).toBeNull();
+    expect(missingGoogleProfile(user({ is_anonymous: true }))).toBeNull();
+    expect(missingGoogleProfile(user({ identities: [] }))).toBeNull();
+    expect(missingGoogleProfile(user({ identities: [{ provider: 'google', identity_data: { full_name: ' ' } }] as never }))).toBeNull();
   });
 });

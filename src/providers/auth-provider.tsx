@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import { AuthContext } from '@/contexts/auth-context';
 import { toast } from '@/hooks/use-toast';
-import { clearLinkPending, markLinkPending } from '@/lib/identityLink';
+import { clearLinkPending, markLinkPending, missingGoogleProfile } from '@/lib/identityLink';
 
 interface AuthProviderProps {
     children: React.ReactNode;
@@ -17,6 +17,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     // The user whose role is loaded (or loading); lets repeated auth events for the same user
     // pass without reloading.
     const roleUserId = useRef<string | null>(null);
+    // The user whose Google name and photo were last filled in (once per page load).
+    const profileFilledFor = useRef<string | null>(null);
 
     const fetchRole = async (userId: string) => {
         try {
@@ -82,6 +84,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
         return () => subscription.unsubscribe();
     }, []);
+
+    // A guest who linked Google keeps their account, but Supabase does not copy the Google name
+    // and photo into it the way a Google sign-up does. Copy them once, so the navbar and the game
+    // leaderboard show the name. Runs outside the auth callback (which holds the auth lock).
+    useEffect(() => {
+        if (!user || profileFilledFor.current === user.id) return;
+        const missing = missingGoogleProfile(user);
+        if (!missing) return;
+        profileFilledFor.current = user.id;
+        void supabase.auth.updateUser({ data: missing }).then(({ error: updateError }) => {
+            if (updateError) console.error('Error copying the Google profile:', updateError);
+        });
+    }, [user]);
 
     const signIn = async (email: string, password: string) => {
         try {
