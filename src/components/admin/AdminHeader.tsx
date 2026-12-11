@@ -19,6 +19,7 @@ const pageTitles: Record<string, string> = {
     '/admin/tentang-kami': 'Tentang Kami',
     '/admin/monitoring': 'Monitoring',
     '/admin/pengaturan': 'Pengaturan',
+    '/admin/belajar': 'Kohort masjid',
 };
 
 const AdminHeader: React.FC = () => {
