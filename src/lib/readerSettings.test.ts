@@ -2,10 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ARABIC_FONT_SIZE,
     READER_FONT_SIZES,
+    READER_THEMES,
+    READER_THEME_CLASS,
     loadAutoContinue,
     loadFontSize,
+    loadReaderTheme,
+    nextReaderTheme,
     saveAutoContinue,
     saveFontSize,
+    saveReaderTheme,
 } from './readerSettings';
 
 describe('pengaturan pembaca di localStorage', () => {
@@ -41,6 +46,25 @@ describe('pengaturan pembaca di localStorage', () => {
         expect(loadFontSize()).toBe('md');
     });
 
+    it('tema baca bawaan gelap; pilihan tersimpan; nilai asing kembali ke gelap', () => {
+        expect(loadReaderTheme()).toBe('dark');
+        for (const theme of READER_THEMES) {
+            saveReaderTheme(theme);
+            expect(loadReaderTheme()).toBe(theme);
+        }
+        store.set('qiraati-reader-theme', 'ungu');
+        expect(loadReaderTheme()).toBe('dark');
+    });
+
+    it('tombol tema berputar gelap → terang → kontras tinggi → gelap', () => {
+        expect(nextReaderTheme('dark')).toBe('light');
+        expect(nextReaderTheme('light')).toBe('contrast');
+        expect(nextReaderTheme('contrast')).toBe('dark');
+        expect(READER_THEME_CLASS.dark).toBe('');
+        expect(READER_THEME_CLASS.light).toBe('reader-light');
+        expect(READER_THEME_CLASS.contrast).toBe('reader-contrast');
+    });
+
     it('audio lanjut otomatis menyala sampai pengguna mematikannya', () => {
         expect(loadAutoContinue()).toBe(true);
         saveAutoContinue(false);
@@ -67,6 +91,8 @@ describe('pengaturan pembaca tanpa localStorage', () => {
         expect(loadAutoContinue()).toBe(true);
         expect(() => saveFontSize('xl')).not.toThrow();
         expect(() => saveAutoContinue(false)).not.toThrow();
+        expect(loadReaderTheme()).toBe('dark');
+        expect(() => saveReaderTheme('light')).not.toThrow();
     });
 });
 

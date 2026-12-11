@@ -18,7 +18,29 @@ export const READING_TEXT_CLASS: Record<ReaderFontSize, string> = {
   xl: 'text-lg',
 };
 
+/** Tema area baca. Gelap mengikuti warna situs; terang dan kontras tinggi untuk membaca di siang hari atau mata yang lelah. */
+export type ReaderTheme = 'dark' | 'light' | 'contrast';
+
+export const READER_THEMES: ReaderTheme[] = ['dark', 'light', 'contrast'];
+
+export const READER_THEME_LABEL: Record<ReaderTheme, string> = {
+  dark: 'Gelap',
+  light: 'Terang',
+  contrast: 'Kontras tinggi',
+};
+
+/** Kelas di index.css yang menimpa warna di area baca saja (navbar dan halaman lain tetap). */
+export const READER_THEME_CLASS: Record<ReaderTheme, string> = {
+  dark: '',
+  light: 'reader-light',
+  contrast: 'reader-contrast',
+};
+
+export const nextReaderTheme = (theme: ReaderTheme): ReaderTheme =>
+  READER_THEMES[(READER_THEMES.indexOf(theme) + 1) % READER_THEMES.length];
+
 const FONT_SIZE_KEY = 'qiraati-font-size';
+const THEME_KEY = 'qiraati-reader-theme';
 const AUTO_CONTINUE_KEY = 'qiraati-audio-auto-continue';
 
 const readItem = (key: string): string | null => {
@@ -43,6 +65,13 @@ export const loadFontSize = (): ReaderFontSize => {
 };
 
 export const saveFontSize = (size: ReaderFontSize): void => writeItem(FONT_SIZE_KEY, size);
+
+export const loadReaderTheme = (): ReaderTheme => {
+  const saved = readItem(THEME_KEY);
+  return READER_THEMES.includes(saved as ReaderTheme) ? (saved as ReaderTheme) : 'dark';
+};
+
+export const saveReaderTheme = (theme: ReaderTheme): void => writeItem(THEME_KEY, theme);
 
 /** Audio per ayat lanjut ke ayat berikutnya, kecuali pengguna mematikannya. */
 export const loadAutoContinue = (): boolean => readItem(AUTO_CONTINUE_KEY) !== 'false';

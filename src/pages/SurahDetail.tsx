@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMe
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   AArrowDown, AArrowUp, ArrowLeft, BookOpenText, ChevronDown, ChevronLeft, ChevronRight,
-  FastForward, Hand, Pause, Play, ScanFace, ScrollText, Settings2, Square, X,
+  Contrast, FastForward, Hand, Moon, Pause, Play, ScanFace, ScrollText, Settings2, Square, Sun, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -49,12 +49,18 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
   READER_FONT_SIZES,
+  READER_THEMES,
+  READER_THEME_CLASS,
+  READER_THEME_LABEL,
   loadAutoContinue,
   loadFontSize,
+  loadReaderTheme,
+  nextReaderTheme,
   saveAutoContinue,
   saveFontSize,
+  saveReaderTheme,
 } from '@/lib/readerSettings';
-import type { ReaderFontSize } from '@/lib/readerSettings';
+import type { ReaderFontSize, ReaderTheme } from '@/lib/readerSettings';
 
 const scrollSpeeds = { slow: 80, medium: 40, fast: 20 };
 type ScrollSpeed = keyof typeof scrollSpeeds;
@@ -124,6 +130,7 @@ const SurahDetail: React.FC = () => {
   const [isPlayingFull, setIsPlayingFull] = useState(false);
   const isPlayingFullRef = useRef(false);
   const [fontSize, setFontSize] = useState<ReaderFontSize>(loadFontSize);
+  const [readerTheme, setReaderTheme] = useState<ReaderTheme>(loadReaderTheme);
   const [isMuted] = useState(false);
   const [autoScroll, setAutoScroll] = useState(false);
   const [scrollSpeed, setScrollSpeed] = useState<ScrollSpeed>('medium');
@@ -170,6 +177,9 @@ const SurahDetail: React.FC = () => {
   useEffect(() => {
     saveAutoContinue(autoContinue);
   }, [autoContinue]);
+  useEffect(() => {
+    saveReaderTheme(readerTheme);
+  }, [readerTheme]);
 
   // ─── Posisi gulir ───
   /** `insideContainer`: true saat Smart Mode, yaitu ketika daftar ayat menggulung sendiri. */
@@ -522,7 +532,7 @@ const SurahDetail: React.FC = () => {
   const isAudioActive = isPlayingFull || playingAyat !== null;
 
   return (
-    <div className={`flex ${isSmartMode ? '' : 'min-h-screen'}`}>
+    <div className={cn('flex bg-background text-foreground', !isSmartMode && 'min-h-screen', READER_THEME_CLASS[readerTheme])}>
       {/* Sidebar (desktop only) — hidden in Smart Mode */}
       {!isSmartMode && <SurahSidebar surahs={allSurahs} currentNomor={nomor} loading={surahsLoading} />}
 
@@ -544,6 +554,16 @@ const SurahDetail: React.FC = () => {
               <p className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">
                 {surahData ? `${surahData.nomor}. ${surahData.namaLatin}` : ''}
               </p>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-11 w-11 shrink-0 hover:bg-secondary hover:text-foreground [&_svg]:size-5"
+                onClick={() => setReaderTheme(nextReaderTheme)}
+                aria-label={`Tema baca: ${READER_THEME_LABEL[readerTheme]}. Ketuk untuk tema ${READER_THEME_LABEL[nextReaderTheme(readerTheme)].toLowerCase()}.`}
+                title={`Tema baca: ${READER_THEME_LABEL[readerTheme]}`}
+              >
+                {readerTheme === 'dark' ? <Moon aria-hidden="true" /> : readerTheme === 'light' ? <Sun aria-hidden="true" /> : <Contrast aria-hidden="true" />}
+              </Button>
               <div role="group" aria-label="Ukuran huruf" className="flex shrink-0 items-center">
                 <Button
                   variant="ghost"
@@ -571,7 +591,7 @@ const SurahDetail: React.FC = () => {
             </div>
             {/* Progres baca surat ini */}
             <div aria-hidden="true" className="h-0.5 bg-border/30">
-              <div ref={progressBarRef} className="h-full origin-left scale-x-0 bg-emerald-500" />
+              <div ref={progressBarRef} className="h-full origin-left scale-x-0 bg-primary" />
             </div>
           </div>
         )}
@@ -596,8 +616,8 @@ const SurahDetail: React.FC = () => {
               <div className="rounded-xl border border-border/30 bg-card p-4 md:p-6">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-emerald-500">
-                      <span className="text-sm font-bold text-emerald-500">{surahData.nomor}</span>
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-primary">
+                      <span className="text-sm font-bold text-primary">{surahData.nomor}</span>
                     </div>
                     <div className="min-w-0">
                       <h1 className="text-xl md:text-2xl font-bold text-foreground">
@@ -609,7 +629,7 @@ const SurahDetail: React.FC = () => {
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 font-arabic text-2xl leading-none text-emerald-500 md:text-3xl" lang="ar" dir="rtl">
+                  <span className="shrink-0 font-arabic text-2xl leading-none text-primary md:text-3xl" lang="ar" dir="rtl">
                     {surahData.nama}
                   </span>
                 </div>
@@ -665,7 +685,7 @@ const SurahDetail: React.FC = () => {
               <div className="hidden md:block w-px h-6 bg-border/50" />
 
               {/* Play Full */}
-              <Button variant="ghost" size="sm" onClick={playFullSurah} className="h-10 text-emerald-500 hover:text-emerald-400">
+              <Button variant="ghost" size="sm" onClick={playFullSurah} className="h-10 text-primary hover:text-primary/80">
                 {isPlayingFull ? <Pause className="w-4 h-4 mr-1" aria-hidden="true" /> : <Play className="w-4 h-4 mr-1" aria-hidden="true" />}
                 {isPlayingFull ? 'Jeda Murattal' : 'Putar Satu Surat'}
               </Button>
@@ -694,6 +714,23 @@ const SurahDetail: React.FC = () => {
                   <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
                 </summary>
                 <div className="space-y-3 px-4 pb-4 pt-1">
+                  {/* Tema baca */}
+                  <div role="group" aria-label="Tema baca" className="flex flex-wrap items-center gap-3">
+                    <span className="min-w-[7.5rem] text-sm text-muted-foreground">Tema baca</span>
+                    {READER_THEMES.map((theme) => (
+                      <Button
+                        key={theme}
+                        size="sm"
+                        className="h-10"
+                        variant={readerTheme === theme ? 'default' : 'outline'}
+                        aria-pressed={readerTheme === theme}
+                        onClick={() => setReaderTheme(theme)}
+                      >
+                        {theme === 'dark' ? <Moon aria-hidden="true" /> : theme === 'light' ? <Sun aria-hidden="true" /> : <Contrast aria-hidden="true" />}
+                        {READER_THEME_LABEL[theme]}
+                      </Button>
+                    ))}
+                  </div>
                   {/* Auto Scroll */}
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="min-w-[7.5rem] text-sm text-muted-foreground">Gulir otomatis</span>
@@ -730,13 +767,13 @@ const SurahDetail: React.FC = () => {
               {isSmartMode && surahData && (
                 <div className="sticky top-0 z-10 flex items-center justify-between bg-background/90 backdrop-blur-md border-b border-border/20 px-4 py-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full border-2 border-emerald-500 flex items-center justify-center">
-                      <span className="text-[10px] font-bold text-emerald-500">{surahData.nomor}</span>
+                    <div className="w-7 h-7 rounded-full border-2 border-primary flex items-center justify-center">
+                      <span className="text-[10px] font-bold text-primary">{surahData.nomor}</span>
                     </div>
                     <span className="text-sm font-semibold text-foreground">{surahData.namaLatin}</span>
                     <span className="text-xs text-muted-foreground">• {surahData.jumlahAyat} Ayat</span>
                   </div>
-                  <span className="font-arabic text-lg text-emerald-500">{surahData.nama}</span>
+                  <span className="font-arabic text-lg text-primary">{surahData.nama}</span>
                 </div>
               )}
               {surahData.ayat.map((ayat) => (
@@ -810,7 +847,7 @@ const SurahDetail: React.FC = () => {
                 aria-label="Stop gulir otomatis"
                 className="flex h-11 items-center gap-2 whitespace-nowrap rounded-l-full pl-4 pr-3 text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Square className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+                <Square className="h-4 w-4 text-primary" aria-hidden="true" />
                 Stop
               </button>
               <button
@@ -830,7 +867,7 @@ const SurahDetail: React.FC = () => {
               aria-label={playingAyat !== null ? `Jeda audio ayat ${playingAyat}` : 'Jeda audio satu surat'}
               className="flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-lg hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Pause className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+              <Pause className="h-4 w-4 text-primary" aria-hidden="true" />
               {playingAyat !== null ? `Ayat ${playingAyat}` : 'Satu surat'}
             </button>
           )}
@@ -839,18 +876,18 @@ const SurahDetail: React.FC = () => {
 
       {/* ── Tafsir Modal ── */}
       <Dialog open={tafsirModalOpen} onOpenChange={(open) => { if (!open) closeTafsir(); }}>
-        <DialogContent ref={tafsirContentRef} className="max-w-2xl max-h-[80vh] overflow-y-auto">
+        <DialogContent ref={tafsirContentRef} className={cn('max-w-2xl max-h-[80vh] overflow-y-auto', READER_THEME_CLASS[readerTheme])}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-3">
-              <BookOpenText className="w-5 h-5 text-emerald-500" />
+              <BookOpenText className="w-5 h-5 text-primary" />
               Tafsir {surahData?.namaLatin} Ayat {tafsirModalAyat}
             </DialogTitle>
             {surahData && tafsirModalAyat && (
               <div className="flex items-center gap-2 mt-2">
-                <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-medium">
+                <span className="px-2.5 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium">
                   {surahData.namaLatin}
                 </span>
-                <span className="px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-400 text-xs font-medium">
+                <span className="px-2.5 py-1 rounded-full bg-secondary text-secondary-foreground text-xs font-medium">
                   Ayat {tafsirModalAyat}
                 </span>
               </div>
