@@ -397,10 +397,13 @@ const BookmarkItem: React.FC<BookmarkItemProps> = ({
             {/* Delete button */}
             <AlertDialog>
                 <AlertDialogTrigger asChild>
+                    {/* Always visible on touch screens (no hover there); on devices with a mouse it
+                        appears on hover or keyboard focus, as before. */}
                     <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
+                        aria-label={`Hapus bookmark ${bookmark.surat_nama} ayat ${bookmark.ayat_nomor}`}
+                        className="h-8 w-8 flex-shrink-0 transition-opacity text-muted-foreground hover:text-destructive [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100"
                     >
                         <Trash2 className="w-3.5 h-3.5" />
                     </Button>
