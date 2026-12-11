@@ -8,7 +8,7 @@ export default [
   { ignores: ["dist", "dev-dist", "setup-vps.sh", "supabase/functions"] },
   js.configs.recommended,
   {
-    files: ["vite.config.ts", "vitest.config.ts", "tailwind.config.ts"],
+    files: ["vite.config.ts", "vitest.config.ts", "tailwind.config.ts", "spike/**/*.mjs"],
     languageOptions: {
       globals: globals.node,
     },
