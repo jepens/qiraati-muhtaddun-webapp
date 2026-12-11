@@ -31,6 +31,8 @@ const Doa = React.lazy(() => import('@/pages/Doa'));
 const DoaDetail = React.lazy(() => import('@/pages/DoaDetail'));
 const Bookmark = React.lazy(() => import('@/pages/Bookmark'));
 const ProgressPage = React.lazy(() => import('@/pages/Progress'));
+// AI Qur'an Companion: an isolated module (MVP_SPEC.md); its own chunk, its own routes.
+const CompanionRoutes = React.lazy(() => import('@/modules/companion/routes'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -70,6 +72,7 @@ function App() {
                     <Route path="/doa/:id" element={<DoaDetail />} />
                     <Route path="/bookmark" element={<Bookmark />} />
                     <Route path="/progress" element={<ProgressPage />} />
+                    <Route path="/belajar/*" element={<CompanionRoutes />} />
                     <Route path="*" element={<NotFound />} />
                   </Route>
                   {/* Admin routes — outside Layout to use its own sidebar layout */}
