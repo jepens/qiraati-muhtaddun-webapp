@@ -34,6 +34,8 @@ import { useLastRead } from '@/hooks/useLastRead';
 import { useReadingTracker } from '@/hooks/useReadingTracker';
 import { useAyatAudio } from '@/hooks/useAyatAudio';
 import { quranMediaTrack, useMediaSession } from '@/hooks/useMediaSession';
+import { MemorizePanel } from '@/components/quran/MemorizePanel';
+import { DEFAULT_MEMORIZE, progressLabel, type MemorizeSettings } from '@/lib/memorize';
 import { useFaceScroll } from '@/hooks/useFaceScroll';
 import { useHandGesture } from '@/hooks/useHandGesture';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -55,10 +57,12 @@ import {
   READER_THEME_LABEL,
   loadAutoContinue,
   loadFontSize,
+  loadMemorizePrefs,
   loadReaderTheme,
   nextReaderTheme,
   saveAutoContinue,
   saveFontSize,
+  saveMemorizePrefs,
   saveReaderTheme,
 } from '@/lib/readerSettings';
 import type { ReaderFontSize, ReaderTheme } from '@/lib/readerSettings';
@@ -136,18 +140,20 @@ const SurahDetail: React.FC = () => {
   const [autoScroll, setAutoScroll] = useState(false);
   const [scrollSpeed, setScrollSpeed] = useState<ScrollSpeed>('medium');
   const [autoContinue, setAutoContinue] = useState(loadAutoContinue);
+  const [memorize, setMemorize] = useState<MemorizeSettings>(() => ({ ...DEFAULT_MEMORIZE, ...loadMemorizePrefs() }));
   const [highlightedAyat, setHighlightedAyat] = useState<number | null>(null);
   const [showTransliteration, setShowTransliteration] = useState(true);
   const [showTranslation, setShowTranslation] = useState(true);
   const [selectedQari, setSelectedQari] = useState<string>('05'); // Default: Misyari Rasyid
 
   // Audio per ayat. Ayat yang diputar ikut dicatat sebagai dibaca (+ update last read).
-  const { playingAyat, toggle: toggleAyatAudio, halt: haltAyatAudio } = useAyatAudio({
+  const { playingAyat, progress: ayatProgress, toggle: toggleAyatAudio, halt: haltAyatAudio } = useAyatAudio({
     surahNumber: nomor,
     ayatCount: surahData?.jumlahAyat,
     qariId: selectedQari,
     autoContinue,
     onAyatStarted: trackAyat,
+    memorize,
   });
   const [tafsirModalOpen, setTafsirModalOpen] = useState(false);
   const [tafsirModalAyat, setTafsirModalAyat] = useState<number | null>(null);
@@ -181,6 +187,13 @@ const SurahDetail: React.FC = () => {
   useEffect(() => {
     saveReaderTheme(readerTheme);
   }, [readerTheme]);
+  useEffect(() => {
+    saveMemorizePrefs(memorize);
+  }, [memorize]);
+  // Rentang ayat milik surat yang sedang dibuka; pindah surat berarti mulai tanpa rentang.
+  useEffect(() => {
+    setMemorize((current) => (current.range ? { ...current, range: null, rangeRepeat: 1 } : current));
+  }, [nomor]);
 
   // ─── Posisi gulir ───
   /** `insideContainer`: true saat Smart Mode, yaitu ketika daftar ayat menggulung sendiri. */
@@ -303,6 +316,13 @@ const SurahDetail: React.FC = () => {
 
   const playAyatRef = useRef(playAyat);
   useEffect(() => { playAyatRef.current = playAyat; }, [playAyat]);
+
+  /** Mode hafalan: mulai dari awal rentang (atau ayat 1), juga bila ayat itu sedang diputar. */
+  const startMemorize = useCallback(() => {
+    const from = memorize.range?.from ?? 1;
+    if (playingAyat === from) haltAyatAudio();
+    playAyat(from);
+  }, [memorize.range, playingAyat, haltAyatAudio, playAyat]);
 
   // ─── Audio: Full Surah ───
   const playFullSurah = useCallback(async () => {
@@ -809,6 +829,14 @@ const SurahDetail: React.FC = () => {
                     <span className="text-sm text-muted-foreground">Audio lanjut otomatis ke ayat berikutnya</span>
                     <Switch checked={autoContinue} onCheckedChange={setAutoContinue} />
                   </label>
+                  {surahData && (
+                    <MemorizePanel
+                      settings={memorize}
+                      onChange={setMemorize}
+                      ayatCount={surahData.jumlahAyat}
+                      onStart={startMemorize}
+                    />
+                  )}
                 </div>
               </details>
             )}
@@ -925,7 +953,7 @@ const SurahDetail: React.FC = () => {
               className="flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-card px-4 text-sm font-medium text-foreground shadow-lg hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Pause className="h-4 w-4 text-primary" aria-hidden="true" />
-              {playingAyat !== null ? `Ayat ${playingAyat}` : 'Satu surat'}
+              {playingAyat !== null ? progressLabel(playingAyat, ayatProgress, memorize) : 'Satu surat'}
             </button>
           )}
         </div>

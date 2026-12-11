@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioUrls } from '@/hooks/useQuran';
 import { useToast } from '@/hooks/use-toast';
+import {
+  DEFAULT_MEMORIZE,
+  nextStep,
+  type AyatAudioProgress,
+  type MemorizePosition,
+  type MemorizeSettings,
+} from '@/lib/memorize';
 
 interface UseAyatAudioOptions {
   surahNumber: number | undefined;
@@ -11,7 +18,10 @@ interface UseAyatAudioOptions {
   autoContinue: boolean;
   /** Dipanggil ketika sebuah ayat benar-benar mulai terdengar. */
   onAyatStarted?: (ayatNumber: number) => void;
+  /** Mode hafalan: ulangi ayat, jeda untuk menirukan, rentang ayat (lib/memorize.ts). */
+  memorize?: MemorizeSettings;
 }
+
 
 /**
  * Pemutar audio per ayat.
@@ -26,18 +36,29 @@ export const useAyatAudio = ({
   qariId,
   autoContinue,
   onAyatStarted,
+  memorize = DEFAULT_MEMORIZE,
 }: UseAyatAudioOptions) => {
   const { getAudioAyat } = useAudioUrls();
   const { toast } = useToast();
   const [playingAyat, setPlayingAyat] = useState<number | null>(null);
+  const [progress, setProgress] = useState<AyatAudioProgress | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playingRef = useRef<number | null>(null);
   // Bertambah tiap kali audio dimulai atau dihentikan, supaya hasil permintaan lama diabaikan.
   const requestRef = useRef(0);
   // Nilai terbaru dibaca saat audio selesai, tanpa membuat ulang fungsi putar.
-  const latestRef = useRef({ autoContinue, onAyatStarted });
-  latestRef.current = { autoContinue, onAyatStarted };
+  const latestRef = useRef({ autoContinue, onAyatStarted, memorize });
+  latestRef.current = { autoContinue, onAyatStarted, memorize };
+  // Jeda antar-bacaan yang sedang berjalan (mode hafalan).
+  const pauseTimerRef = useRef<number | null>(null);
+
+  const clearPauseTimer = useCallback(() => {
+    if (pauseTimerRef.current !== null) {
+      window.clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
+    }
+  }, []);
 
   const setPlaying = useCallback((ayatNumber: number | null) => {
     playingRef.current = ayatNumber;
@@ -47,19 +68,24 @@ export const useAyatAudio = ({
   /** Hentikan audio dan batalkan permintaan putar yang masih berjalan. */
   const halt = useCallback(() => {
     requestRef.current += 1;
+    clearPauseTimer();
     audioRef.current?.pause();
     setPlaying(null);
-  }, [setPlaying]);
+    setProgress(null);
+  }, [setPlaying, clearPauseTimer]);
 
-  const startRef = useRef<(ayatNumber: number) => Promise<void>>(async () => undefined);
+  const startRef = useRef<(ayatNumber: number, position?: MemorizePosition) => Promise<void>>(async () => undefined);
 
-  const start = useCallback(async (ayatNumber: number) => {
+  const start = useCallback(async (ayatNumber: number, position?: MemorizePosition) => {
     if (!surahNumber || !ayatCount) return;
+    clearPauseTimer();
+    const here: MemorizePosition = position ?? { ayat: ayatNumber, played: 1, pass: 1 };
     const request = ++requestRef.current;
     const isCurrent = () => request === requestRef.current;
     const fail = (description: string) => {
       requestRef.current += 1;
       setPlaying(null);
+      setProgress(null);
       toast({ variant: 'destructive', title: 'Gagal Memutar Audio', description });
     };
 
@@ -67,6 +93,7 @@ export const useAyatAudio = ({
     const audio = audioRef.current;
     audio.pause();
     setPlaying(ayatNumber);
+    setProgress({ played: here.played, repeatEach: latestRef.current.memorize.repeatEach, pass: here.pass, waiting: false });
 
     try {
       const url = await getAudioAyat(surahNumber, ayatNumber, qariId);
@@ -78,11 +105,23 @@ export const useAyatAudio = ({
 
       audio.onended = () => {
         if (!isCurrent()) return;
-        if (latestRef.current.autoContinue && ayatNumber < ayatCount) {
-          void startRef.current(ayatNumber + 1);
-        } else {
+        const { autoContinue: continueOn, memorize: settings } = latestRef.current;
+        const step = nextStep(here, settings, { ayatCount, autoContinue: continueOn, ayatDurationSec: audio.duration });
+        if (step.kind === 'stop') {
           setPlaying(null);
+          setProgress(null);
+          return;
         }
+        if (step.pauseMs <= 0) {
+          void startRef.current(step.position.ayat, step.position);
+          return;
+        }
+        // Jeda untuk menirukan bacaan. Dibatalkan oleh halt() atau ayat lain yang diputar.
+        setProgress((current) => (current ? { ...current, waiting: true } : current));
+        pauseTimerRef.current = window.setTimeout(() => {
+          pauseTimerRef.current = null;
+          if (isCurrent()) void startRef.current(step.position.ayat, step.position);
+        }, step.pauseMs);
       };
       audio.onerror = () => {
         if (isCurrent()) fail('Audio ayat tidak dapat dimuat. Periksa koneksi internet Anda.');
@@ -100,6 +139,7 @@ export const useAyatAudio = ({
         // Peramban menolak audio yang tidak dimulai lewat sentuhan (mis. putar otomatis dari bookmark).
         requestRef.current += 1;
         setPlaying(null);
+        setProgress(null);
         toast({
           title: 'Ketuk Tombol Putar',
           description: 'Peramban menahan audio otomatis. Ketuk tombol putar pada ayat untuk memulai.',
@@ -108,7 +148,7 @@ export const useAyatAudio = ({
       }
       fail('Audio tidak dapat diputar. Periksa koneksi internet Anda, lalu coba lagi.');
     }
-  }, [surahNumber, ayatCount, qariId, getAudioAyat, setPlaying, toast]);
+  }, [surahNumber, ayatCount, qariId, getAudioAyat, setPlaying, clearPauseTimer, toast]);
 
   startRef.current = start;
 
@@ -125,9 +165,10 @@ export const useAyatAudio = ({
   useEffect(() => {
     return () => {
       requestRef.current += 1;
+      clearPauseTimer();
       audioRef.current?.pause();
     };
-  }, []);
+  }, [clearPauseTimer]);
 
-  return { playingAyat, toggle, halt };
+  return { playingAyat, progress, toggle, halt };
 };
