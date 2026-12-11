@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -77,6 +78,12 @@ const Login = () => {
               )}
               Masuk dengan Google
             </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              Dengan masuk, Anda menyetujui{' '}
+              <Link to="/syarat-ketentuan" className="underline underline-offset-4 hover:text-foreground">Syarat &amp; Ketentuan</Link>{' '}
+              dan{' '}
+              <Link to="/kebijakan-privasi" className="underline underline-offset-4 hover:text-foreground">Kebijakan Privasi</Link>.
+            </p>
           </div>
         </CardContent>
       </Card>
