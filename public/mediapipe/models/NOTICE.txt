@@ -1,0 +1,18 @@
+MediaPipe models used by Smart Mode (face and hand gestures).
+
+face_landmarker-v1.task
+  Source: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+  Size:   3758596 bytes
+  SHA-256: 64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff
+
+gesture_recognizer-v1.task
+  Source: https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task
+  Size:   8373440 bytes
+  SHA-256: 97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482
+
+Copyright Google LLC. Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+Model details: https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker
+and https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer
+To update a model, download the new version, give it a new file name (e.g. -v2) and update
+MEDIAPIPE_MODELS in src/lib/mediapipe.ts and this notice.

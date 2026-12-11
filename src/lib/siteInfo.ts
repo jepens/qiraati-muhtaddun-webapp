@@ -9,5 +9,5 @@ export const SITE_INFO = {
   contactEmail: 'atlastitried@gmail.com',
   address: 'Perum PTB, RT.6/RW.5, Kelapa Dua Wetan, Ciracas, Jakarta Timur 13730',
   /** Date the current privacy policy and terms take effect. */
-  legalEffectiveDate: '11 Desember 2026',
+  legalEffectiveDate: '12 Desember 2026',
 } as const;

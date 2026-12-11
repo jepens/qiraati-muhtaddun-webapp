@@ -499,15 +499,12 @@ const SurahDetail: React.FC = () => {
     if (ayatListRef.current) ayatListRef.current.scrollTop += speed;
   }, []);
 
-  const { videoRef, isReady: isFaceReady, error: faceError, isFaceLost, isTooClose, headPosition, debugRefs } = useFaceScroll({
+  const { videoRef, isReady: isFaceReady, error: faceError, isFaceLost, isTooClose, headPositionStore, debugRefs } = useFaceScroll({
     enabled: isSmartMode && isFaceMode,
     onScroll: handleFaceScroll,
   });
 
   // ── Hand gesture (desktop) ──
-  const handleHandScroll = useCallback((delta: number) => {
-    if (ayatListRef.current) ayatListRef.current.scrollTop += delta;
-  }, []);
 
   // Ref to always hold the latest playFullSurah — same pattern as searchWidgetRef for Victory
   const playFullSurahRef = useRef(playFullSurah);
@@ -535,7 +532,7 @@ const SurahDetail: React.FC = () => {
     canvasRef: handCanvasRef,
     isReady: isHandReady,
     error: handError,
-    pointer: handPointer,
+    pointerStore: handPointerStore,
     gesture: currentGesture,
     isPinching,
     isGrabbing,
@@ -543,7 +540,6 @@ const SurahDetail: React.FC = () => {
     scrollVelocity,
   } = useHandGesture({
     enabled: isSmartMode && isHandMode,
-    onScroll: handleHandScroll,
     onGesture: handleGesture,
     containerRef: tafsirModalOpen ? tafsirContentRef : ayatListRef,
   });
@@ -1026,7 +1022,7 @@ const SurahDetail: React.FC = () => {
           isReady={activeReady}
           isFaceLost={isFaceMode ? isFaceLost : false}
           isTooClose={isFaceMode ? isTooClose : false}
-          headPosition={isFaceMode ? headPosition : 0}
+          headPositionStore={isFaceMode ? headPositionStore : undefined}
           error={activeError}
           debugRefs={isFaceMode ? debugRefs : undefined}
           gesture={isHandMode ? currentGesture : undefined}
@@ -1040,7 +1036,7 @@ const SurahDetail: React.FC = () => {
       {/* ── Hand Pointer (desktop smart mode) ── */}
       {isSmartMode && isHandMode && (
         <HandPointer
-          pointer={handPointer}
+          pointerStore={handPointerStore}
           isPinching={isPinching}
           isGrabbing={isGrabbing}
           isActive={isHandDetected}

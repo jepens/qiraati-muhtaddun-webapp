@@ -52,8 +52,8 @@ export default function KebijakanPrivasi() {
         <LegalList>
           <li>
             <strong className="text-foreground">Kamera (Smart Mode)</strong>: gerakan kepala dan tangan diproses di
-            perangkat Anda. Gambar kamera tidak dikirim dan tidak disimpan. Model pengenal gerakan diunduh dari server
-            Google dan jsDelivr.
+            perangkat Anda. Gambar kamera tidak dikirim dan tidak disimpan. Model pengenal gerakan diunduh dari situs ini
+            dan disimpan di perangkat Anda; tidak ada data Smart Mode yang dikirim ke pihak lain.
           </li>
           <li>
             <strong className="text-foreground">Lokasi</strong>: kami tidak memakai GPS. Jadwal sholat dihitung dari
@@ -104,7 +104,7 @@ export default function KebijakanPrivasi() {
       <LegalSection title="5. Pihak lain yang memproses data">
         <LegalList>
           <li><strong className="text-foreground">Supabase</strong>: basis data, sistem login, dan penyimpanan file.</li>
-          <li><strong className="text-foreground">Google</strong>: login dengan Google, huruf (Google Fonts), peta di halaman Tentang Kami (Google Maps), pengenalan suara di Chrome, dan model Smart Mode.</li>
+          <li><strong className="text-foreground">Google</strong>: login dengan Google, huruf (Google Fonts), peta di halaman Tentang Kami (Google Maps), dan pengenalan suara di Chrome.</li>
           <li><strong className="text-foreground">equran.id</strong>: teks dan audio Al-Qur&apos;an, doa, dan jadwal sholat. Permintaan diteruskan lewat server kami, sehingga equran.id tidak menerima data akun Anda.</li>
           <li><strong className="text-foreground">Penyedia server (VPS)</strong> tempat situs ini berjalan.</li>
         </LegalList>
