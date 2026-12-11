@@ -8,6 +8,8 @@ describe('parseLessonContent', () => {
   it('accepts well-formed content of each kind', () => {
     expect(parseLessonContent('letter', { intro: 'Halo', letters: [letter] })?.kind).toBe('letter');
     expect(parseLessonContent('letter', { intro: 'Halo', letters: [{ ...letter, char: 'ا', voweled: 'أَ', name: 'Alif', sound: 'a' }] })).not.toBeNull();
+    expect(parseLessonContent('letter', { intro: 'Halo', letters: [{ ...letter, char: 'ا', voweled: 'إِ', name: 'Alif berkasrah', sound: 'i' }] })).not.toBeNull();
+    expect(parseLessonContent('letter', { intro: 'Halo', letters: [{ ...letter, voweled: 'بَـ', name: 'Ba di awal kata' }] })).not.toBeNull();
     expect(parseLessonContent('drill', { intro: 'Latihan', questions: [question] })?.kind).toBe('drill');
     expect(parseLessonContent('reading', { intro: 'Baca', text: 'بَ تَ', tip: 'Pelan' })?.kind).toBe('reading');
   });
