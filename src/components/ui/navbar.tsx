@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { LogIn, LogOut, Bookmark, LayoutDashboard, TrendingUp } from 'lucide-react';
+import { LogIn, LogOut, Bookmark, LayoutDashboard, TrendingUp, GraduationCap, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { isNavItemActive, primaryNavItems, secondaryNavItems } from '@/lib/navigation';
@@ -67,8 +67,59 @@ export const Navbar = () => {
   );
 };
 
+/**
+ * Tamu = pengguna anonim yang dibuat saat memulai /belajar. Kemajuannya terikat pada sesi di
+ * browser ini, dan keluar dari sesi itu menghapusnya untuk selamanya, jadi menu tamu sengaja
+ * tidak punya tombol Keluar. Menyambungkan tamu ke akun menyusul (rencana MVP, T21).
+ */
+const GuestMenu = () => (
+  <DropdownMenu>
+    <DropdownMenuTrigger
+      aria-label="Menu tamu"
+      className={cn(
+        'flex h-10 items-center gap-2 rounded-lg border border-primary px-3 text-sm font-medium text-foreground outline-none transition-colors',
+        'hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+      )}
+    >
+      <UserRound className="h-4 w-4 text-primary" aria-hidden="true" />
+      <span>Tamu</span>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuLabel>
+        <div className="flex flex-col space-y-1">
+          <p className="text-sm font-medium leading-none">Anda masuk sebagai tamu</p>
+          <p className="text-xs font-normal leading-snug text-muted-foreground">
+            Kemajuan Anda tersimpan di browser ini. Jangan hapus data browser supaya tidak hilang.
+          </p>
+        </div>
+      </DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem asChild className="cursor-pointer">
+        <Link to="/belajar">
+          <GraduationCap className="mr-2 h-4 w-4" />
+          <span>Belajar mengaji</span>
+        </Link>
+      </DropdownMenuItem>
+      <DropdownMenuItem asChild className="cursor-pointer">
+        <Link to="/bookmark">
+          <Bookmark className="mr-2 h-4 w-4" />
+          <span>Bookmark</span>
+        </Link>
+      </DropdownMenuItem>
+      <DropdownMenuItem asChild className="cursor-pointer">
+        <Link to="/progress">
+          <TrendingUp className="mr-2 h-4 w-4" />
+          <span>Progress Baca</span>
+        </Link>
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
 const AuthButtons = () => {
   const { user, signOut, isAuthenticated, isAdmin } = useAuth();
+
+  if (isAuthenticated && user?.is_anonymous) return <GuestMenu />;
 
   if (isAuthenticated && user) {
     return (
