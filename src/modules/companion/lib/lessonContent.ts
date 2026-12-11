@@ -115,3 +115,9 @@ export function parseLessonContent(kind: LessonKind, raw: unknown): LessonConten
       return null;
   }
 }
+
+export const LESSON_KIND_LABEL: Record<LessonKind, string> = {
+  letter: 'Mengenal huruf',
+  drill: 'Latihan',
+  reading: 'Membaca',
+};
