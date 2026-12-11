@@ -5,6 +5,7 @@ import { componentTagger } from "lovable-tagger";
 import viteCompression from 'vite-plugin-compression';
 import { ViteImageOptimizer } from 'vite-plugin-image-optimizer';
 import { VitePWA } from 'vite-plugin-pwa';
+import { SUPABASE_PUBLIC_CACHE, supabasePublicCachePattern } from './src/lib/pwaCache';
 
 
 // https://vitejs.dev/config/
@@ -15,9 +16,8 @@ export default defineConfig(({ mode }) => {
   const supabaseHost = (() => {
     try { return new URL(env.VITE_SUPABASE_URL).host; } catch { return ""; }
   })();
-  const supabaseCachePattern = supabaseHost
-    ? new RegExp(`^https://${supabaseHost.replace(/[.]/g, "\\.")}/.*`, "i")
-    : /^https:\/\/[a-z0-9-]+\.supabase\.co\/.*/i;
+  // Public content only; personal data is never cached (see src/lib/pwaCache.ts).
+  const supabasePublicPattern = supabasePublicCachePattern(supabaseHost);
 
   return {
   server: {
@@ -101,10 +101,12 @@ export default defineConfig(({ mode }) => {
             }
           },
           {
-            urlPattern: supabaseCachePattern,
+            // Public Supabase content (mosque info, activities, gallery) and public images.
+            // Personal data (bookmarks, progress, user records) matches no rule: network only.
+            urlPattern: supabasePublicPattern,
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'supabase-cache',
+              cacheName: SUPABASE_PUBLIC_CACHE,
               expiration: {
                 maxEntries: 50,
                 maxAgeSeconds: 60 * 60 * 24 // 1 day
