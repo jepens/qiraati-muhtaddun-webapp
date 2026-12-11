@@ -17,3 +17,16 @@ export interface LearnProfile {
   streak_best: number;
   last_activity_date: string | null;
 }
+
+export type LessonKind = 'letter' | 'drill' | 'reading';
+
+/** A row of public.learn_lessons; `content` is checked with parseLessonContent() before use. */
+export interface Lesson {
+  id: string;
+  level: Level;
+  order_index: number;
+  title: string;
+  kind: LessonKind;
+  content: unknown;
+  status: 'draft' | 'published';
+}
