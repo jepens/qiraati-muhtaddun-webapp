@@ -87,7 +87,7 @@ const AyatCardComponent = ({
         // scroll-mt: beri jarak dari bilah lengket saat ayat digulir ke atas layar.
         'scroll-mt-20 rounded-xl border p-3 transition-colors duration-300 sm:p-4 md:p-5',
         isPlaying
-          ? 'border-emerald-500/40 border-l-2 border-l-emerald-500 bg-emerald-500/5 shadow-sm shadow-emerald-500/10'
+          ? 'border-primary/40 border-l-2 border-l-primary bg-primary/5 shadow-sm shadow-primary/10'
           : 'border-border/30 bg-card',
         isHighlighted && 'ring-2 ring-gold/70'
       )}
@@ -95,8 +95,8 @@ const AyatCardComponent = ({
       <div className="mb-3 flex flex-wrap items-center">
         <span
           className={cn(
-            'mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold text-emerald-500 transition-colors duration-300',
-            isPlaying ? 'animate-pulse border-emerald-500 bg-emerald-500/15' : 'border-emerald-500/60'
+            'mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold text-primary transition-colors duration-300',
+            isPlaying ? 'animate-pulse border-primary bg-primary/15' : 'border-primary/60'
           )}
         >
           <span className="sr-only">Ayat </span>
@@ -106,7 +106,7 @@ const AyatCardComponent = ({
         <ActionButton
           label={isPlaying ? `Jeda ayat ${number}` : `Putar ayat ${number}`}
           onClick={() => onPlay(number)}
-          className={isPlaying ? 'text-emerald-500 hover:text-emerald-500' : undefined}
+          className={isPlaying ? 'text-primary hover:text-primary' : undefined}
         >
           {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
         </ActionButton>
@@ -115,7 +115,7 @@ const AyatCardComponent = ({
           label={isBookmarked ? `Hapus bookmark ayat ${number}` : `Bookmark ayat ${number}`}
           pressed={isBookmarked}
           onClick={() => onToggleBookmark(ayat)}
-          className={isBookmarked ? 'text-amber-500 hover:text-amber-500' : undefined}
+          className={isBookmarked ? 'text-bookmark hover:text-bookmark' : undefined}
         >
           {isBookmarked ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
         </ActionButton>

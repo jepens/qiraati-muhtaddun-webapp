@@ -63,6 +63,7 @@ export default {
 					DEFAULT: 'hsl(var(--gold))',
 					foreground: 'hsl(var(--gold-foreground))'
 				},
+				bookmark: 'hsl(var(--bookmark))',
 				prayer: {
 					active: 'hsl(var(--prayer-active))',
 					next: 'hsl(var(--prayer-next))'

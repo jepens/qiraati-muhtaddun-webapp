@@ -57,7 +57,7 @@ const SurahSidebar: React.FC<SurahSidebarProps> = ({ surahs, currentNomor, loadi
                   w-full text-left px-4 py-3 border-b border-border/10
                   transition-colors duration-150
                   ${isActive
-                                        ? 'bg-emerald-500/10 border-l-2 border-l-emerald-500'
+                                        ? 'bg-primary/10 border-l-2 border-l-primary'
                                         : 'hover:bg-accent/50 border-l-2 border-l-transparent'
                                     }
                 `}
@@ -67,20 +67,20 @@ const SurahSidebar: React.FC<SurahSidebarProps> = ({ surahs, currentNomor, loadi
                                         <span className={`
                       w-7 h-7 flex items-center justify-center rounded-full text-xs font-semibold flex-shrink-0
                       ${isActive
-                                                ? 'bg-emerald-500 text-white'
+                                                ? 'bg-primary text-primary-foreground'
                                                 : 'bg-muted text-muted-foreground'
                                             }
                     `}>
                                             {surah.nomor}
                                         </span>
                                         <div className="min-w-0">
-                                            <p className={`text-sm font-medium truncate ${isActive ? 'text-emerald-400' : 'text-foreground'}`}>
+                                            <p className={`text-sm font-medium truncate ${isActive ? 'text-primary' : 'text-foreground'}`}>
                                                 {surah.namaLatin}
                                             </p>
                                             <p className="text-xs text-muted-foreground truncate">{surah.arti}</p>
                                         </div>
                                     </div>
-                                    <span className={`font-arabic text-base flex-shrink-0 ml-2 ${isActive ? 'text-emerald-400' : 'text-muted-foreground'}`}>
+                                    <span className={`font-arabic text-base flex-shrink-0 ml-2 ${isActive ? 'text-primary' : 'text-muted-foreground'}`}>
                                         {surah.nama}
                                     </span>
                                 </div>

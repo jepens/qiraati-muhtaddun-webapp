@@ -43,6 +43,9 @@
     --gold: 43 85% 65%;
     --gold-foreground: 0 0% 3.9%;
 
+    /* Bookmarked ayat icon (amber) */
+    --bookmark: 38 92% 50%;
+
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
 
@@ -231,5 +234,66 @@
 
   .font-size-xl .arabic-text {
     font-size: var(--font-size-arabic-xl);
+  }
+}
+/*
+ * Tema area baca Qiraati (src/lib/readerSettings.ts). Hanya menimpa variabel warna di dalam
+ * elemen yang diberi kelas ini, jadi komponen yang memakai token (bg-card, text-primary, ...)
+ * ikut berubah tanpa menyentuh halaman lain. Kontras teks memenuhi WCAG AA (terang) dan AAA
+ * (kontras tinggi).
+ */
+@layer base {
+  .reader-light {
+    color-scheme: light;
+    --background: 40 30% 96%;
+    --foreground: 30 10% 10%;
+    --card: 40 40% 99%;
+    --card-foreground: 30 10% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 30 10% 10%;
+    --primary: 163 94% 24%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 163 80% 30%;
+    --secondary: 40 20% 90%;
+    --secondary-foreground: 30 10% 15%;
+    --muted: 40 20% 92%;
+    --muted-foreground: 30 6% 32%;
+    --accent: 163 94% 24%;
+    --accent-foreground: 0 0% 100%;
+    --gold: 35 92% 38%;
+    --gold-foreground: 0 0% 100%;
+    --bookmark: 30 90% 34%;
+    --border: 35 15% 82%;
+    --input: 35 15% 72%;
+    --ring: 163 94% 24%;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+
+  .reader-contrast {
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 0 0% 0%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 0%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 0%;
+    --primary: 164 88% 18%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 164 88% 22%;
+    --secondary: 0 0% 92%;
+    --secondary-foreground: 0 0% 0%;
+    --muted: 0 0% 94%;
+    --muted-foreground: 0 0% 15%;
+    --accent: 164 88% 18%;
+    --accent-foreground: 0 0% 100%;
+    --gold: 30 95% 30%;
+    --gold-foreground: 0 0% 100%;
+    --bookmark: 25 95% 28%;
+    --border: 0 0% 25%;
+    --input: 0 0% 25%;
+    --ring: 164 88% 18%;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
   }
 }
