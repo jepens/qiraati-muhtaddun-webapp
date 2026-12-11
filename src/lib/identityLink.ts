@@ -1,3 +1,5 @@
+import type { User } from '@supabase/supabase-js';
+
 // Linking a guest (anonymous user) to a Google account goes through a redirect to Google and
 // back. When it comes back with an error (the user pressed Cancel, the Google account already
 // belongs to another user, ...), supabase-js reads the error from the URL when the client is
@@ -108,4 +110,31 @@ export function takeLinkResult(env?: Env): LinkResult | null {
   } catch {
     return null;
   }
+}
+
+// Supabase copies the Google name and photo into user_metadata when an account signs up with
+// Google, but not when a guest links Google later. Without them the navbar shows only the email
+// and the game leaderboard shows "Pemain XXXX".
+const PROFILE_KEYS = ['full_name', 'name', 'avatar_url', 'picture'] as const;
+
+/**
+ * The Google profile fields (name, photo) that a permanent account's user_metadata lacks but its
+ * Google identity has; null when there is nothing to add.
+ */
+export function missingGoogleProfile(
+  user: Pick<User, 'is_anonymous' | 'user_metadata' | 'identities'> | null
+): Record<string, string> | null {
+  if (!user || user.is_anonymous) return null;
+  const google = user.identities?.find((identity) => identity.provider === 'google')?.identity_data;
+  if (!google) return null;
+
+  const meta = user.user_metadata ?? {};
+  const missing: Record<string, string> = {};
+  for (const key of PROFILE_KEYS) {
+    const value = google[key];
+    const current = meta[key];
+    const hasCurrent = typeof current === 'string' && current.trim() !== '';
+    if (!hasCurrent && typeof value === 'string' && value.trim() !== '') missing[key] = value;
+  }
+  return Object.keys(missing).length > 0 ? missing : null;
 }
