@@ -2,6 +2,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, BookOpenCheck, CalendarDays, Flame, Trophy } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
+import { GuestSaveCard } from '../components/GuestSaveCard';
 import { MixedText } from '../components/MixedText';
 import { PageError, PageLoading } from '../components/PageStatus';
 import { useLearnProfile } from '../hooks/useLearnProfile';
@@ -64,6 +65,8 @@ export default function ProgressPage() {
         <Stat icon={BookOpenCheck} iconClass="text-primary" value={String(lessonsDone)} label="pelajaran selesai" />
         <Stat icon={CalendarDays} iconClass="text-primary" value={String(studyDays(completions.data))} label="hari belajar" />
       </div>
+
+      {user.is_anonymous && <GuestSaveCard />}
 
       <section aria-labelledby="huruf-heading">
         <h2 id="huruf-heading" className="text-lg font-semibold text-foreground">

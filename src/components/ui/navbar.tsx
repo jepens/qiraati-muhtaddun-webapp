@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { GoogleIcon } from '@/components/GoogleIcon';
 
 const desktopNavItems = [...primaryNavItems, ...secondaryNavItems];
 
@@ -74,49 +75,57 @@ export const Navbar = () => {
  * browser ini, dan keluar dari sesi itu menghapusnya untuk selamanya, jadi menu tamu sengaja
  * tidak punya tombol Keluar. Menyambungkan tamu ke akun menyusul (rencana MVP, T21).
  */
-const GuestMenu = () => (
-  <DropdownMenu>
-    <DropdownMenuTrigger
-      aria-label="Menu tamu"
-      className={cn(
-        'flex h-10 items-center gap-2 rounded-lg border border-primary px-3 text-sm font-medium text-foreground outline-none transition-colors',
-        'hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
-      )}
-    >
-      <UserRound className="h-4 w-4 text-primary" aria-hidden="true" />
-      <span>Tamu</span>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="w-64">
-      <DropdownMenuLabel>
-        <div className="flex flex-col space-y-1">
-          <p className="text-sm font-medium leading-none">Anda masuk sebagai tamu</p>
-          <p className="text-xs font-normal leading-snug text-muted-foreground">
-            Kemajuan Anda tersimpan di browser ini. Jangan hapus data browser supaya tidak hilang.
-          </p>
-        </div>
-      </DropdownMenuLabel>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem asChild className="cursor-pointer">
-        <Link to="/belajar">
-          <GraduationCap className="mr-2 h-4 w-4" />
-          <span>Belajar mengaji</span>
-        </Link>
-      </DropdownMenuItem>
-      <DropdownMenuItem asChild className="cursor-pointer">
-        <Link to="/bookmark">
-          <Bookmark className="mr-2 h-4 w-4" />
-          <span>Bookmark</span>
-        </Link>
-      </DropdownMenuItem>
-      <DropdownMenuItem asChild className="cursor-pointer">
-        <Link to="/progress">
-          <TrendingUp className="mr-2 h-4 w-4" />
-          <span>Progress Baca</span>
-        </Link>
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
-);
+const GuestMenu = () => {
+  const { linkGoogle } = useAuth();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="Menu tamu"
+        className={cn(
+          'flex h-10 items-center gap-2 rounded-lg border border-primary px-3 text-sm font-medium text-foreground outline-none transition-colors',
+          'hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+        )}
+      >
+        <UserRound className="h-4 w-4 text-primary" aria-hidden="true" />
+        <span>Tamu</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel>
+          <div className="flex flex-col space-y-1">
+            <p className="text-sm font-medium leading-none">Anda masuk sebagai tamu</p>
+            <p className="text-xs font-normal leading-snug text-muted-foreground">
+              Kemajuan Anda baru tersimpan di browser ini. Sambungkan ke Google supaya aman dan bisa dibuka di perangkat lain.
+            </p>
+          </div>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="cursor-pointer font-medium" onSelect={() => void linkGoogle()}>
+          <GoogleIcon className="mr-2 h-4 w-4" />
+          <span>Sambungkan ke Google</span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild className="cursor-pointer">
+          <Link to="/belajar">
+            <GraduationCap className="mr-2 h-4 w-4" />
+            <span>Belajar mengaji</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="cursor-pointer">
+          <Link to="/bookmark">
+            <Bookmark className="mr-2 h-4 w-4" />
+            <span>Bookmark</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="cursor-pointer">
+          <Link to="/progress">
+            <TrendingUp className="mr-2 h-4 w-4" />
+            <span>Progress Baca</span>
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
 
 const AuthButtons = () => {
   const { user, signOut, isAuthenticated, isAdmin } = useAuth();

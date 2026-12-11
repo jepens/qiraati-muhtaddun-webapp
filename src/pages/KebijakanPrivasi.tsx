@@ -27,7 +27,9 @@ export default function KebijakanPrivasi() {
           </li>
           <li>
             <strong className="text-foreground">Akun tamu</strong> (saat Anda menekan &ldquo;Mulai belajar&rdquo; di
-            Belajar Mengaji tanpa masuk): akun tanpa nama dan tanpa email. Aksesnya tersimpan di browser Anda.
+            Belajar Mengaji tanpa masuk): akun tanpa nama dan tanpa email. Aksesnya tersimpan di browser Anda. Bila Anda
+            menyambungkannya ke akun Google, data akun Google di atas ditambahkan ke akun yang sama dan kemajuan Anda
+            tetap tersimpan.
           </li>
           <li>
             <strong className="text-foreground">Data yang Anda simpan saat memakai fitur</strong>: bookmark ayat, ayat

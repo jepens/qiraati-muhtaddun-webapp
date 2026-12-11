@@ -9,6 +9,7 @@ import { AuthProvider } from '@/providers/auth-provider';
 import { SmartReaderProvider } from '@/providers/SmartReaderContext';
 import LoadingFallback from '@/components/LoadingFallback';
 import { PWAPrompt } from '@/components/PWAPrompt';
+import { LinkResultNotice } from '@/components/LinkResultNotice';
 import ErrorBoundary from '@/components/ErrorBoundary';
 
 // Lazy load pages
@@ -92,6 +93,7 @@ function App() {
               </Suspense>
             </ErrorBoundary>
             <PWAPrompt />
+            <LinkResultNotice />
             <Toaster />
             <RadixToaster />
           </SmartReaderProvider>
