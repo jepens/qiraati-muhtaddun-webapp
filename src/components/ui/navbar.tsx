@@ -44,6 +44,8 @@ export const Navbar = () => {
                 key={item.path}
                 to={item.path}
                 aria-current={active ? 'page' : undefined}
+                aria-label={item.barName ? item.name : undefined}
+                title={item.barName ? item.name : undefined}
                 className={cn(
                   'flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-base font-medium transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -53,7 +55,7 @@ export const Navbar = () => {
                 )}
               >
                 <Icon className="hidden h-4 w-4 2xl:block" aria-hidden="true" />
-                {item.name}
+                {item.barName ?? item.name}
               </Link>
             );
           })}
