@@ -28,6 +28,10 @@ export default function SyaratKetentuan() {
             Kemajuan akun tamu hanya dapat diakses dari browser tempat akun itu dibuat. Menghapus data browser atau
             berganti perangkat dapat membuat kemajuan tersebut tidak dapat dipulihkan.
           </li>
+          <li>
+            Akun tamu dapat disambungkan ke akun Google kapan saja; seluruh kemajuannya ikut tersimpan di akun tersebut.
+            Akun Google yang sudah pernah dipakai di situs ini tidak dapat disambungkan ke akun tamu lain.
+          </li>
           <li>Anda bertanggung jawab menjaga akses ke akun Anda dan atas aktivitas yang dilakukan dengannya.</li>
         </LegalList>
       </LegalSection>

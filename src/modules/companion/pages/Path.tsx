@@ -3,6 +3,7 @@ import { ArrowRight, BookOpen, BookOpenCheck, Flame, Loader2, PartyPopper, Rotat
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { GuestSaveCard } from '../components/GuestSaveCard';
 import { LessonList } from '../components/LessonList';
 import { PageError, PageLoading } from '../components/PageStatus';
 import { useLearnProfile } from '../hooks/useLearnProfile';
@@ -129,6 +130,8 @@ export default function Path() {
         </Card>
       )}
 
+      {user.is_anonymous && doneCount > 0 && <GuestSaveCard />}
+
       {showsDrafts && (
         <Alert>
           <AlertTitle>Pratinjau draf</AlertTitle>
@@ -161,11 +164,6 @@ export default function Path() {
         </Link>
       </Button>
 
-      {user.is_anonymous && (
-        <p className="text-sm text-muted-foreground">
-          Anda belajar sebagai tamu: kemajuan tersimpan di browser ini. Menyambungkan ke akun akan segera tersedia.
-        </p>
-      )}
     </div>
   );
 }

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import { AuthContext } from '@/contexts/auth-context';
+import { toast } from '@/hooks/use-toast';
+import { clearLinkPending, markLinkPending } from '@/lib/identityLink';
 
 interface AuthProviderProps {
     children: React.ReactNode;
@@ -118,6 +120,32 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         }
     };
 
+    // Turns a guest (anonymous user) into a Google account without changing the user id, so every
+    // bookmark, score and lesson stays theirs. The outcome after the redirect back is shown by
+    // LinkResultNotice; an error before the redirect is shown here.
+    const linkGoogle = async (returnPath?: string) => {
+        markLinkPending();
+        const { error: linkError } = await supabase.auth.linkIdentity({
+            provider: 'google',
+            options: {
+                redirectTo: `${window.location.origin}${returnPath ?? window.location.pathname}`,
+                queryParams: { prompt: 'select_account' },
+            },
+        });
+        if (!linkError) return true; // the browser is on its way to Google
+        clearLinkPending();
+        console.error('Error linking Google account:', linkError);
+        toast({
+            variant: 'destructive',
+            title: 'Akun belum bisa disambungkan',
+            description:
+                linkError.code === 'manual_linking_disabled'
+                    ? 'Fitur menyambungkan akun belum diaktifkan oleh pengelola situs.'
+                    : 'Periksa koneksi internet Anda, lalu coba lagi. Kemajuan Anda tetap aman.',
+        });
+        return false;
+    };
+
     const signOut = async () => {
         try {
             setError(null);
@@ -139,6 +167,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         error,
         signIn,
         signInWithGoogle,
+        linkGoogle,
         signOut,
         isAuthenticated: !!user,
     };

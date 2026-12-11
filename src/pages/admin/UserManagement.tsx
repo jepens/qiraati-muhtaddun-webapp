@@ -79,7 +79,9 @@ const UserManagement = () => {
                     <TableBody>
                         {profiles?.map((profile) => (
                             <TableRow key={profile.id}>
-                                <TableCell>{profile.email}</TableCell>
+                                <TableCell>
+                                    {profile.email ?? <span className="text-muted-foreground">Tamu (tanpa email)</span>}
+                                </TableCell>
                                 <TableCell>
                                     <span className={`capitalize ${profile.role === 'admin' ? 'font-bold text-primary' : ''}`}>
                                         {profile.role}

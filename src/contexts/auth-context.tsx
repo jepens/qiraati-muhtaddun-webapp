@@ -9,6 +9,12 @@ export interface AuthContextType {
     error: string | null;
     signIn: (email: string, password: string) => Promise<void>;
     signInWithGoogle: () => Promise<void>;
+    /**
+     * Link the current (guest) user to a Google account, keeping their data; redirects to Google
+     * and back to returnPath (default: the current page). Resolves true when the browser is leaving
+     * for Google, false when it could not start (the reason has been shown to the user).
+     */
+    linkGoogle: (returnPath?: string) => Promise<boolean>;
     signOut: () => Promise<void>;
     isAuthenticated: boolean;
 }
