@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Landing from './pages/Landing';
+import LessonPage from './pages/Lesson';
 import Path from './pages/Path';
 import Placement from './pages/Placement';
 
@@ -13,6 +14,7 @@ export default function CompanionRoutes() {
       <Route index element={<Landing />} />
       <Route path="penempatan" element={<Placement />} />
       <Route path="jalur" element={<Path />} />
+      <Route path="pelajaran/:lessonId" element={<LessonPage />} />
       <Route path="*" element={<Navigate to="/belajar" replace />} />
     </Routes>
   );
