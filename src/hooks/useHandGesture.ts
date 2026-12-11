@@ -2,6 +2,16 @@ import { useEffect, useRef, useState, useCallback, type RefObject } from 'react'
 // Type-only import: erased at build time so @mediapipe/tasks-vision stays OUT of the
 // bundle. The runtime module is dynamically imported on first enable (see mpRef below).
 import type { GestureRecognizer, DrawingUtils, NormalizedLandmark } from '@mediapipe/tasks-vision';
+import {
+    MEDIAPIPE_MODELS,
+    MODEL_ERROR_MESSAGE,
+    cameraErrorMessage,
+    loadVision,
+    openFrontCamera,
+    withGpuFallback,
+} from '@/lib/mediapipe';
+import { createValueStore, type ValueStore } from '@/lib/valueStore';
+import { onEachVideoFrame } from '@/lib/videoFrames';
 
 // ─── Types ───
 export type HandGestureName =
@@ -24,8 +34,8 @@ export interface PointerPosition {
 export interface UseHandGestureProps {
     enabled: boolean;
     onGesture?: (gesture: HandGestureName) => void;
-    onScroll?: (deltaY: number) => void;
     onPinchClick?: () => void;
+    /** What the fist gesture scrolls: the ayat list, or the tafsir dialog while it is open. */
     containerRef?: RefObject<HTMLElement | null>;
 }
 
@@ -35,7 +45,8 @@ export interface UseHandGestureReturn {
     isReady: boolean;
     error: string | null;
     gesture: HandGestureName;
-    pointer: PointerPosition | null;
+    /** Index-finger pointer. A store, not state: it changes every camera frame. */
+    pointerStore: ValueStore<PointerPosition | null>;
     isPinching: boolean;
     isGrabbing: boolean;
     isHandDetected: boolean;
@@ -104,20 +115,29 @@ const CONFIG = {
     CONNECTOR_LINE_WIDTH: 2,
 
     // ─── AUTO-SCROLL DOWN (Grab = scroll down slowly) ───
-    GRAB_SCROLL_SPEED: 15.0,        // px per frame (~180px/sec at 60fps)
+    // Per second, so the speed does not depend on the screen's refresh rate (60/120 Hz).
+    GRAB_SCROLL_PX_PER_SEC: 240,
+
+    /** After this many failed frames in a row (e.g. the GPU context was lost), stop and recover. */
+    MAX_FRAME_ERRORS: 5,
 } as const;
+
+const FRAME_ERROR_MESSAGE = 'Smart Mode berhenti karena kamera atau grafis perangkat bermasalah. Tutup Smart Mode, lalu buka lagi.';
+
+/** Pointer positions that round to the same pixel are the same: no re-render for sub-pixel jitter. */
+const samePointer = (a: PointerPosition | null, b: PointerPosition | null) =>
+    a === b || (!!a && !!b && Math.round(a.x) === Math.round(b.x) && Math.round(a.y) === Math.round(b.y));
 
 export const useHandGesture = ({
     enabled,
     onGesture,
-    onScroll,
     onPinchClick,
     containerRef,
 }: UseHandGestureProps): UseHandGestureReturn => {
     const [isReady, setIsReady] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [gesture, setGesture] = useState<HandGestureName>('None');
-    const [pointer, setPointer] = useState<PointerPosition | null>(null);
+    const [pointerStore] = useState(() => createValueStore<PointerPosition | null>(null, samePointer));
     const [isPinching, setIsPinching] = useState(false);
     const [isGrabbing, setIsGrabbing] = useState(false);
     const [isHandDetected, setIsHandDetected] = useState(false);
@@ -126,24 +146,26 @@ export const useHandGesture = ({
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const recognizerRef = useRef<GestureRecognizer | null>(null);
     const drawingUtilsRef = useRef<DrawingUtils | null>(null);
-    // Lazily-loaded MediaPipe module (kept off the initial bundle; imported on first enable).
+    // Lazily-loaded MediaPipe module (kept off the initial bundle; loaded on first enable).
     const mpRef = useRef<typeof import('@mediapipe/tasks-vision') | null>(null);
-    const requestRef = useRef<number>();
-    const lastVideoTimeRef = useRef<number>(-1);
+    const stopLoopRef = useRef<(() => void) | null>(null);
     const lastDetectTimeRef = useRef<number>(0);
     const streamRef = useRef<MediaStream | null>(null);
+    const frameErrorsRef = useRef(0);
+    // Set when the recognizer had to be dropped; the next enable creates a new one.
+    const needsInitRef = useRef(true);
 
     // Stable refs for callbacks
     const onGestureRef = useRef(onGesture);
-    const onScrollRef = useRef(onScroll);
     const onPinchClickRef = useRef(onPinchClick);
     const enabledRef = useRef(enabled);
+    const isReadyRef = useRef(isReady);
     const containerRefInternal = useRef(containerRef);
 
     useEffect(() => { onGestureRef.current = onGesture; }, [onGesture]);
-    useEffect(() => { onScrollRef.current = onScroll; }, [onScroll]);
     useEffect(() => { onPinchClickRef.current = onPinchClick; }, [onPinchClick]);
     useEffect(() => { enabledRef.current = enabled; }, [enabled]);
+    useEffect(() => { isReadyRef.current = isReady; }, [isReady]);
     useEffect(() => { containerRefInternal.current = containerRef; }, [containerRef]);
 
     // Smoothing
@@ -165,42 +187,24 @@ export const useHandGesture = ({
     const lastRawGestureRef = useRef<HandGestureName>('None');
 
     // Hand lost tracking
-    const lastHandSeenRef = useRef<number>(performance.now());
     const handLostTimerRef = useRef<number | null>(null);
 
     // ─── Initialize GestureRecognizer ───
     const initializeRecognizer = useCallback(async () => {
+        needsInitRef.current = false;
         try {
-            const mp = mpRef.current ?? (mpRef.current = await import('@mediapipe/tasks-vision'));
-            const vision = await mp.FilesetResolver.forVisionTasks(
-                'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+            const { mp, fileset } = await loadVision();
+            mpRef.current = mp;
+            const recognizer = await withGpuFallback((delegate) =>
+                mp.GestureRecognizer.createFromOptions(fileset, {
+                    baseOptions: { modelAssetPath: MEDIAPIPE_MODELS.gesture, delegate },
+                    runningMode: 'VIDEO',
+                    numHands: 1,
+                    minHandDetectionConfidence: 0.75,
+                    minHandPresenceConfidence: 0.7,
+                    minTrackingConfidence: 0.6,
+                })
             );
-
-            let recognizer: GestureRecognizer | null = null;
-
-            const options = {
-                baseOptions: {
-                    modelAssetPath:
-                        'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task',
-                    delegate: 'GPU' as const,
-                },
-                runningMode: 'VIDEO' as const,
-                numHands: 1,
-                minHandDetectionConfidence: 0.75, // Increased base detection confidence
-                minHandPresenceConfidence: 0.7,
-                minTrackingConfidence: 0.6,
-            };
-
-            // Try GPU first, fallback to CPU
-            try {
-                recognizer = await mp.GestureRecognizer.createFromOptions(vision, options);
-            } catch (gpuErr) {
-                console.warn('[HandGesture] GPU delegate failed, falling back to CPU:', gpuErr);
-                recognizer = await mp.GestureRecognizer.createFromOptions(vision, {
-                    ...options,
-                    baseOptions: { ...options.baseOptions, delegate: 'CPU' },
-                });
-            }
 
             recognizerRef.current = recognizer;
 
@@ -212,11 +216,12 @@ export const useHandGesture = ({
                 }
             }
 
+            setError(null);
             setIsReady(true);
-            console.log('[HandGesture] GestureRecognizer ready');
-        } catch (err: any) {
+        } catch (err) {
             console.error('[HandGesture] Init error:', err);
-            setError('Gagal memuat model gesture: ' + err.message);
+            needsInitRef.current = true;
+            setError(MODEL_ERROR_MESSAGE);
         }
     }, []);
 
@@ -270,23 +275,27 @@ export const useHandGesture = ({
             cancelAnimationFrame(autoScrollAnimRef.current);
         }
 
-        const speed = CONFIG.GRAB_SCROLL_SPEED;
+        // Scroll only the visible target (ayat list, or the tafsir dialog when open), once per
+        // frame, by the time elapsed. Fractions are carried over: scrollTop drops sub-pixels.
+        let last = performance.now();
+        let carry = 0;
+        setScrollVelocity(CONFIG.GRAB_SCROLL_PX_PER_SEC / 60);
 
-        const tick = () => {
+        const tick = (now: number) => {
             if (!isGrabbingRef.current) {
-                // Grab ended, stop scrolling
                 autoScrollAnimRef.current = null;
                 setScrollVelocity(0);
                 return;
             }
-
-            // Scroll down at constant speed
-            if (containerRefInternal.current?.current) {
-                containerRefInternal.current.current.scrollTop += speed;
-            }
-            onScrollRef.current?.(speed);
-            setScrollVelocity(speed);
-
+            const elapsed = Math.min(now - last, 100); // a long gap (tab switch) is not a jump
+            last = now;
+            carry += (CONFIG.GRAB_SCROLL_PX_PER_SEC * elapsed) / 1000;
+            const step = Math.floor(carry);
+            carry -= step;
+            const target = containerRefInternal.current?.current;
+            // Instant: the ayat list has scroll-behavior: smooth, and a new smooth animation every
+            // frame starts from a position that lags behind, which made the speed erratic.
+            if (target && step > 0) target.scrollBy({ top: step, behavior: 'instant' });
             autoScrollAnimRef.current = requestAnimationFrame(tick);
         };
 
@@ -354,272 +363,276 @@ export const useHandGesture = ({
         }
     }, []);
 
-    // ─── Main detection loop ───
-    const predictWebcam = useCallback(() => {
-        if (!recognizerRef.current || !videoRef.current || !enabledRef.current) return;
+    const stopCamera = useCallback(() => {
+        stopLoopRef.current?.();
+        stopLoopRef.current = null;
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((track) => track.stop());
+            streamRef.current = null;
+        }
+        if (videoRef.current) {
+            videoRef.current.onloadeddata = null;
+            videoRef.current.srcObject = null;
+        }
+        if (handLostTimerRef.current !== null) {
+            clearTimeout(handLostTimerRef.current);
+            handLostTimerRef.current = null;
+        }
+        if (isGrabbingRef.current) {
+            isGrabbingRef.current = false;
+            setIsGrabbing(false);
+        }
+        stopAutoScroll();
+        pointerStore.set(null);
+        const canvas = canvasRef.current;
+        canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    }, [pointerStore, stopAutoScroll]);
 
+    // ─── Per-frame detection (called once per new camera frame) ───
+    const processFrame = useCallback((now: number) => {
+        const recognizer = recognizerRef.current;
         const video = videoRef.current;
-        const now = performance.now();
+        if (!recognizer || !video || !enabledRef.current) return;
+        if (video.videoWidth === 0 || video.videoHeight === 0) return;
 
-        // Frame rate throttling
-        if (now - lastDetectTimeRef.current < CONFIG.TARGET_FPS_INTERVAL) {
-            requestRef.current = requestAnimationFrame(predictWebcam);
-            return;
-        }
-
-        // Skip if same frame
-        if (video.currentTime === lastVideoTimeRef.current) {
-            requestRef.current = requestAnimationFrame(predictWebcam);
-            return;
-        }
-
-        lastVideoTimeRef.current = video.currentTime;
+        // Frame rate throttling (~20 fps)
+        if (now - lastDetectTimeRef.current < CONFIG.TARGET_FPS_INTERVAL) return;
         lastDetectTimeRef.current = now;
 
+        let result: ReturnType<GestureRecognizer['recognizeForVideo']>;
         try {
-            const result = recognizerRef.current.recognizeForVideo(video, now);
+            result = recognizer.recognizeForVideo(video, now);
+            frameErrorsRef.current = 0;
+        } catch (err) {
+            frameErrorsRef.current += 1;
+            console.warn('[HandGesture] Frame error:', err);
+            if (frameErrorsRef.current >= CONFIG.MAX_FRAME_ERRORS) {
+                stopCamera();
+                recognizerRef.current?.close();
+                recognizerRef.current = null;
+                needsInitRef.current = true;
+                setIsReady(false);
+                setError(FRAME_ERROR_MESSAGE);
+            }
+            return;
+        }
 
-            if (result.landmarks.length > 0) {
-                // Hand detected
-                lastHandSeenRef.current = now;
-                if (handLostTimerRef.current !== null) {
-                    clearTimeout(handLostTimerRef.current);
-                    handLostTimerRef.current = null;
-                }
-                setIsHandDetected(true);
+        if (result.landmarks.length > 0) {
+            // Hand detected
+            if (handLostTimerRef.current !== null) {
+                clearTimeout(handLostTimerRef.current);
+                handLostTimerRef.current = null;
+            }
+            setIsHandDetected(true);
 
-                const landmarks = result.landmarks[0];
+            const landmarks = result.landmarks[0];
 
-                // ── Draw hand landmarks on canvas ──
-                drawHandLandmarks(landmarks as NormalizedLandmark[]);
+            // ── Draw hand landmarks on canvas ──
+            drawHandLandmarks(landmarks as NormalizedLandmark[]);
 
-                // ── Update pointer (index finger tip = landmark 8) ──
-                const indexTip = landmarks[8];
-                const mirroredX = 1 - indexTip.x;
-                const smoothX = pointerEmaX.current.update(mirroredX);
-                const smoothY = pointerEmaY.current.update(indexTip.y);
+            // ── Update pointer (index finger tip = landmark 8) ──
+            const indexTip = landmarks[8];
+            const mirroredX = 1 - indexTip.x;
+            const smoothX = pointerEmaX.current.update(mirroredX);
+            const smoothY = pointerEmaY.current.update(indexTip.y);
 
-                setPointer({
-                    x: smoothX * window.innerWidth,
-                    y: smoothY * window.innerHeight,
-                    rawX: mirroredX,
-                    rawY: indexTip.y,
-                });
+            pointerStore.set({
+                x: smoothX * window.innerWidth,
+                y: smoothY * window.innerHeight,
+                rawX: mirroredX,
+                rawY: indexTip.y,
+            });
 
-                // ── Process gesture ──
-                if (result.gestures.length > 0) {
-                    const topGesture = result.gestures[0][0];
-                    const rawGestureName = topGesture.categoryName as HandGestureName;
-                    const confidence = topGesture.score;
+            // ── Process gesture ──
+            if (result.gestures.length > 0) {
+                const topGesture = result.gestures[0][0];
+                const rawGestureName = topGesture.categoryName as HandGestureName;
+                const confidence = topGesture.score;
 
-                    // ─── DEBOUNCE / HOLD LOGIC (per-gesture sensitivity) ───
-                    const gestureSens = CONFIG.GESTURE_SENSITIVITY[rawGestureName]
-                        || CONFIG.GESTURE_SENSITIVITY._default;
-                    const minConfidence = gestureSens.confidence;
-                    const holdRequired = gestureSens.holdMs;
+                // ─── DEBOUNCE / HOLD LOGIC (per-gesture sensitivity) ───
+                const gestureSens = CONFIG.GESTURE_SENSITIVITY[rawGestureName]
+                    || CONFIG.GESTURE_SENSITIVITY._default;
+                const minConfidence = gestureSens.confidence;
+                const holdRequired = gestureSens.holdMs;
 
-                    // Only process result if confidence meets per-gesture threshold
-                    if (confidence >= minConfidence) {
-                        // If gesture changed from last frame's raw gesture
-                        if (rawGestureName !== lastRawGestureRef.current) {
-                            lastRawGestureRef.current = rawGestureName;
-                            gestureHoldStartRef.current = now;
-                        }
-                    } else {
-                        // Low confidence -> treat as "None" or reset hold
-                        if (lastRawGestureRef.current !== 'None') {
-                            lastRawGestureRef.current = 'None';
-                            gestureHoldStartRef.current = now;
-                        }
+                // Only process result if confidence meets per-gesture threshold
+                if (confidence >= minConfidence) {
+                    // If gesture changed from last frame's raw gesture
+                    if (rawGestureName !== lastRawGestureRef.current) {
+                        lastRawGestureRef.current = rawGestureName;
+                        gestureHoldStartRef.current = now;
                     }
-
-                    // Check if held long enough (using per-gesture hold duration)
-                    const holdDuration = now - gestureHoldStartRef.current;
-                    const isStableGesture = holdDuration >= holdRequired;
-
-                    const activeGesture = isStableGesture ? lastRawGestureRef.current : 'None';
-                    // ─────────────────────────────
-
-                    // Handle Closed_Fist (grab) → auto-scroll down
-                    if (activeGesture === 'Closed_Fist') {
-                        if (!isGrabbingRef.current) {
-                            // Grab START — begin auto-scrolling down
-                            isGrabbingRef.current = true;
-                            setIsGrabbing(true);
-                            setGesture('Closed_Fist');
-                            startAutoScroll();
-                        }
-                        // No per-frame processing needed — auto-scroll runs in its own rAF loop
-                    } else {
-                        // End grab → stop auto-scroll
-                        if (isGrabbingRef.current) {
-                            isGrabbingRef.current = false;
-                            stopAutoScroll();
-                            setIsGrabbing(false);
-                        }
-
-                        // Detect pinch (for click)
-                        detectPinch(landmarks);
-
-                        // Process other gestures (only when not pinching)
-                        if (
-                            !isPinchingRef.current &&
-                            activeGesture !== 'None' &&
-                            !isGestureOnCooldown(activeGesture)
-                        ) {
-                            const recognized: HandGestureName[] = [
-                                'Open_Palm', 'Thumb_Up', 'Victory'
-                            ];
-                            if (recognized.includes(activeGesture)) {
-                                setGesture(activeGesture);
-                                lastGestureTimeRef.current.set(activeGesture, now);
-                                onGestureRef.current?.(activeGesture);
-                            }
-                        } else if (activeGesture === 'None') {
-                            setGesture('None');
-                        }
-                    }
-                }
-            } else {
-                // No hand detected — clear canvas
-                const canvas = canvasRef.current;
-                if (canvas) {
-                    const ctx = canvas.getContext('2d');
-                    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
-                }
-
-                setPointer(null);
-
-                // End grab if active (stop auto-scroll)
-                if (isGrabbingRef.current) {
-                    isGrabbingRef.current = false;
-                    stopAutoScroll();
-                    setIsGrabbing(false);
-                }
-
-                if (handLostTimerRef.current === null) {
-                    handLostTimerRef.current = window.setTimeout(() => {
-                        setIsHandDetected(false);
-                        setGesture('None');
-                        setIsPinching(false);
-                        isPinchingRef.current = false;
-                        handLostTimerRef.current = null;
+                } else {
+                    // Low confidence -> treat as "None" or reset hold
+                    if (lastRawGestureRef.current !== 'None') {
                         lastRawGestureRef.current = 'None';
-                    }, CONFIG.HAND_LOST_TIMEOUT_MS);
+                        gestureHoldStartRef.current = now;
+                    }
+                }
+
+                // Check if held long enough (using per-gesture hold duration)
+                const holdDuration = now - gestureHoldStartRef.current;
+                const isStableGesture = holdDuration >= holdRequired;
+
+                const activeGesture = isStableGesture ? lastRawGestureRef.current : 'None';
+                // ─────────────────────────────
+
+                // Handle Closed_Fist (grab) → auto-scroll down
+                if (activeGesture === 'Closed_Fist') {
+                    if (!isGrabbingRef.current) {
+                        // Grab START — begin auto-scrolling down
+                        isGrabbingRef.current = true;
+                        setIsGrabbing(true);
+                        setGesture('Closed_Fist');
+                        startAutoScroll();
+                    }
+                    // No per-frame processing needed — auto-scroll runs in its own rAF loop
+                } else {
+                    // End grab → stop auto-scroll
+                    if (isGrabbingRef.current) {
+                        isGrabbingRef.current = false;
+                        stopAutoScroll();
+                        setIsGrabbing(false);
+                    }
+
+                    // Detect pinch (for click)
+                    detectPinch(landmarks);
+
+                    // Process other gestures (only when not pinching)
+                    if (
+                        !isPinchingRef.current &&
+                        activeGesture !== 'None' &&
+                        !isGestureOnCooldown(activeGesture)
+                    ) {
+                        const recognized: HandGestureName[] = [
+                            'Open_Palm', 'Thumb_Up', 'Victory'
+                        ];
+                        if (recognized.includes(activeGesture)) {
+                            setGesture(activeGesture);
+                            lastGestureTimeRef.current.set(activeGesture, now);
+                            onGestureRef.current?.(activeGesture);
+                        }
+                    } else if (activeGesture === 'None') {
+                        setGesture('None');
+                    }
                 }
             }
-        } catch (err) {
-            console.warn('[HandGesture] Frame error:', err);
-        }
+        } else {
+            // No hand detected — clear canvas
+            const canvas = canvasRef.current;
+            canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
 
-        if (enabledRef.current) {
-            requestRef.current = requestAnimationFrame(predictWebcam);
+            pointerStore.set(null);
+
+            // End grab if active (stop auto-scroll)
+            if (isGrabbingRef.current) {
+                isGrabbingRef.current = false;
+                stopAutoScroll();
+                setIsGrabbing(false);
+            }
+
+            if (handLostTimerRef.current === null) {
+                handLostTimerRef.current = window.setTimeout(() => {
+                    setIsHandDetected(false);
+                    setGesture('None');
+                    setIsPinching(false);
+                    isPinchingRef.current = false;
+                    handLostTimerRef.current = null;
+                    lastRawGestureRef.current = 'None';
+                }, CONFIG.HAND_LOST_TIMEOUT_MS);
+            }
         }
-    }, [detectPinch, startAutoScroll, stopAutoScroll, drawHandLandmarks, isGestureOnCooldown]);
+    }, [detectPinch, startAutoScroll, stopAutoScroll, drawHandLandmarks, isGestureOnCooldown, pointerStore, stopCamera]);
 
     // ─── Start Camera ───
     const startCamera = useCallback(async () => {
-        if (!videoRef.current) return;
+        if (!videoRef.current || streamRef.current) return;
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                    width: CONFIG.VIDEO_WIDTH,
-                    height: CONFIG.VIDEO_HEIGHT,
-                    facingMode: 'user',
-                },
-            });
+            const stream = await openFrontCamera({ width: CONFIG.VIDEO_WIDTH, height: CONFIG.VIDEO_HEIGHT });
 
-            if (videoRef.current) {
-                videoRef.current.srcObject = stream;
-                videoRef.current.onloadeddata = () => {
-                    predictWebcam();
-                };
-                streamRef.current = stream;
+            // Disabled or hidden while the permission prompt was open: release the camera again.
+            if (!enabledRef.current || document.hidden || !videoRef.current) {
+                stream.getTracks().forEach((track) => track.stop());
+                return;
             }
-        } catch (err: any) {
-            console.error('[HandGesture] Camera error:', err);
-            setError('Gagal mengakses kamera: ' + err.message);
-        }
-    }, [predictWebcam]);
 
-    // ─── Initialize MediaPipe lazily, only the first time the feature is enabled ───
-    // Avoids downloading the tasks-vision WASM + gesture model on every surah page visit.
-    const initStartedRef = useRef(false);
+            streamRef.current = stream;
+            const video = videoRef.current;
+            video.srcObject = stream;
+            video.onloadeddata = () => {
+                stopLoopRef.current?.();
+                stopLoopRef.current = onEachVideoFrame(video, processFrame);
+            };
+        } catch (err) {
+            console.error('[HandGesture] Camera error:', err);
+            setError(cameraErrorMessage(err));
+        }
+    }, [processFrame]);
+
+    const resetSession = useCallback(() => {
+        setGesture('None');
+        pointerStore.set(null);
+        setIsPinching(false);
+        setIsGrabbing(false);
+        setIsHandDetected(false);
+        isPinchingRef.current = false;
+        isGrabbingRef.current = false;
+        stopAutoScroll();
+        pointerEmaX.current.reset(0.5);
+        pointerEmaY.current.reset(0.5);
+        lastGestureTimeRef.current.clear();
+        lastRawGestureRef.current = 'None';
+        gestureHoldStartRef.current = 0;
+        frameErrorsRef.current = 0;
+    }, [pointerStore, stopAutoScroll]);
+
+    // ─── Initialize MediaPipe when first enabled (or again after it had to be dropped) ───
     useEffect(() => {
-        if (!enabled || initStartedRef.current) return;
-        initStartedRef.current = true;
-        initializeRecognizer();
+        if (!enabled || !needsInitRef.current) return;
+        void initializeRecognizer();
     }, [enabled, initializeRecognizer]);
 
     // ─── Cleanup recognizer/camera on unmount ───
     useEffect(() => {
         return () => {
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach(track => track.stop());
-                streamRef.current = null;
-            }
-            if (recognizerRef.current) {
-                recognizerRef.current.close();
-                recognizerRef.current = null;
-            }
-            if (handLostTimerRef.current !== null) {
-                clearTimeout(handLostTimerRef.current);
-            }
+            stopCamera();
+            recognizerRef.current?.close();
+            recognizerRef.current = null;
         };
-    }, []);
+    }, [stopCamera]);
 
     // ─── Start/Stop camera based on enabled + isReady ───
     useEffect(() => {
         if (isReady && enabled) {
-            // Reset state on enable
-            setGesture('None');
-            setPointer(null);
-            setIsPinching(false);
-            setIsGrabbing(false);
-            setIsHandDetected(false);
-            isPinchingRef.current = false;
-            isGrabbingRef.current = false;
-            stopAutoScroll();
-            setScrollVelocity(0);
-            pointerEmaX.current.reset(0.5);
-            pointerEmaY.current.reset(0.5);
-            lastGestureTimeRef.current.clear();
-            lastRawGestureRef.current = 'None';
-            gestureHoldStartRef.current = 0;
-
+            setError(null); // a camera problem from the last session may be solved now
+            resetSession();
             // Re-init DrawingUtils if needed (MediaPipe is already loaded by this point)
             if (!drawingUtilsRef.current && canvasRef.current && mpRef.current) {
                 const ctx = canvasRef.current.getContext('2d');
                 if (ctx) drawingUtilsRef.current = new mpRef.current.DrawingUtils(ctx);
             }
-
-            startCamera();
+            void startCamera();
         } else {
-            if (requestRef.current) cancelAnimationFrame(requestRef.current);
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach(track => track.stop());
-                streamRef.current = null;
-            }
-            if (videoRef.current) {
-                videoRef.current.onloadeddata = null;
-                videoRef.current.srcObject = null;
-            }
-            if (handLostTimerRef.current !== null) {
-                clearTimeout(handLostTimerRef.current);
-                handLostTimerRef.current = null;
-            }
-            // Clear canvas
-            if (canvasRef.current) {
-                const ctx = canvasRef.current.getContext('2d');
-                if (ctx) ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-            }
+            stopCamera();
         }
-        return () => {
-            if (requestRef.current) cancelAnimationFrame(requestRef.current);
-        };
+        // startCamera/stopCamera/resetSession are stable; only these two values decide.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isReady, enabled]);
+
+    // ─── Tab in the background: turn the camera off (battery, privacy), back on when visible ───
+    useEffect(() => {
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                stopCamera();
+            } else if (enabledRef.current && isReadyRef.current) {
+                resetSession();
+                void startCamera();
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    }, [resetSession, startCamera, stopCamera]);
 
     return {
         videoRef,
@@ -627,7 +640,7 @@ export const useHandGesture = ({
         isReady,
         error,
         gesture,
-        pointer,
+        pointerStore,
         isPinching,
         isGrabbing,
         isHandDetected,

@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState, useCallback, type RefObject, type MutableRefObject } from 'react';
 // Type-only import: keeps @mediapipe/tasks-vision out of the bundle. The runtime module
-// is dynamically imported on first enable (see mpRef below).
+// is loaded on first enable (lib/mediapipe.ts).
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import {
+    MEDIAPIPE_MODELS,
+    MODEL_ERROR_MESSAGE,
+    cameraErrorMessage,
+    loadVision,
+    openFrontCamera,
+    withGpuFallback,
+} from '@/lib/mediapipe';
+import { createValueStore, type ValueStore } from '@/lib/valueStore';
+import { onEachVideoFrame } from '@/lib/videoFrames';
+import { isFaceTooClose } from '@/lib/faceMetrics';
 
 interface UseFaceScrollProps {
     onScroll: (speed: number) => void;
@@ -14,8 +25,11 @@ interface UseFaceScrollReturn {
     error: string | null;
     isFaceLost: boolean;
     isTooClose: boolean;
-    /** Normalized head position: -1 (full up) to +1 (full down), 0 = neutral/deadzone */
-    headPosition: number;
+    /**
+     * Normalized head position: -1 (full up) to +1 (full down), 0 = neutral/deadzone.
+     * A store, not state: it changes every camera frame, and only the small indicator reads it.
+     */
+    headPositionStore: ValueStore<number>;
     debugRefs: {
         ratio: MutableRefObject<number>;
         speed: MutableRefObject<number>;
@@ -60,35 +74,41 @@ const CONFIG = {
     EMA_ALPHA_MOBILE: 0.12,            // Smoother on mobile (docs: 0.1–0.2)
     EMA_ALPHA_DESKTOP: 0.18,
     FACE_LOST_TIMEOUT_MS: 1000,        // Auto-stop after 1s without face
-    Z_TOO_CLOSE_THRESHOLD: -0.06,      // Z-depth threshold for "too close" warning
     BASE_SCROLL_SPEED: 1.5,            // Minimum speed when outside deadzone
     MAX_SCROLL_SPEED: 25,              // Cap max scroll speed
+    /** The indicator moves in steps of 1/20: finer changes are invisible and only cost renders. */
+    POSITION_STEPS: 20,
+    /** After this many failed frames in a row (e.g. the GPU context was lost), stop and recover. */
+    MAX_FRAME_ERRORS: 5,
 } as const;
+
+const FRAME_ERROR_MESSAGE = 'Smart Mode berhenti karena kamera atau grafis perangkat bermasalah. Tutup Smart Mode, lalu buka lagi.';
 
 export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFaceScrollReturn => {
     const [isReady, setIsReady] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isFaceLost, setIsFaceLost] = useState(false);
     const [isTooClose, setIsTooClose] = useState(false);
-    const [headPosition, setHeadPosition] = useState(0);
+    const [headPositionStore] = useState(() => createValueStore(0));
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const faceLandmarkerRef = useRef<FaceLandmarker | null>(null);
-    // Lazily-loaded MediaPipe module (kept off the initial bundle; imported on first enable).
-    const mpRef = useRef<typeof import('@mediapipe/tasks-vision') | null>(null);
-    const requestRef = useRef<number>();
-    const lastVideoTimeRef = useRef<number>(-1);
+    const stopLoopRef = useRef<(() => void) | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const debugRatioRef = useRef<number>(0);
     const debugSpeedRef = useRef<number>(0);
+    const frameErrorsRef = useRef(0);
+    // Set when the landmarker had to be dropped; the next enable creates a new one.
+    const needsInitRef = useRef(true);
 
     // ─── Refs for mutable values (prevents stale closures & re-creation cascade) ───
     const onScrollRef = useRef(onScroll);
     const enabledRef = useRef(enabled);
+    const isReadyRef = useRef(isReady);
 
-    // Keep refs in sync with props
     useEffect(() => { onScrollRef.current = onScroll; }, [onScroll]);
     useEffect(() => { enabledRef.current = enabled; }, [enabled]);
+    useEffect(() => { isReadyRef.current = isReady; }, [isReady]);
 
     // ─── Mobile Optimization Refs ───
     const isMobile = useRef(isMobileDevice());
@@ -104,56 +124,43 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
     const isCalibrated = useRef(false);
 
     // ─── Face-Lost Tracking ───
-    const lastFaceSeenRef = useRef<number>(performance.now());
     const faceLostTimerRef = useRef<number | null>(null);
 
     // ─── Frame Rate Control ───
     // Mobile: ~12fps, Desktop: ~20fps for face detection
     const targetInterval = isMobile.current ? 83 : 50;
 
-    const initializeFaceLandmarker = useCallback(async () => {
-        try {
-            const mp = mpRef.current ?? (mpRef.current = await import('@mediapipe/tasks-vision'));
-            const filesetResolver = await mp.FilesetResolver.forVisionTasks(
-                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-            );
+    const resetSession = useCallback(() => {
+        calibrationSamples.current = [];
+        isCalibrated.current = false;
+        yRefRef.current = null;
+        smoother.current.reset(0.5);
+        frameErrorsRef.current = 0;
+        headPositionStore.set(0);
+        setIsFaceLost(false);
+        setIsTooClose(false);
+    }, [headPositionStore]);
 
-            // Try GPU first, fallback to CPU on mobile
-            let landmarker: FaceLandmarker | null = null;
-            try {
-                landmarker = await mp.FaceLandmarker.createFromOptions(filesetResolver, {
-                    baseOptions: {
-                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
-                        delegate: "GPU"
-                    },
+    const initializeFaceLandmarker = useCallback(async () => {
+        needsInitRef.current = false;
+        try {
+            const { mp, fileset } = await loadVision();
+            const landmarker = await withGpuFallback((delegate) =>
+                mp.FaceLandmarker.createFromOptions(fileset, {
+                    baseOptions: { modelAssetPath: MEDIAPIPE_MODELS.face, delegate },
                     outputFaceBlendshapes: false,
                     outputFacialTransformationMatrixes: false, // Not needed for nose-tip Y
-                    runningMode: "VIDEO",
-                    numFaces: 1
-                });
-            } catch (gpuErr) {
-                console.warn('GPU delegate failed, falling back to CPU:', gpuErr);
-                landmarker = await mp.FaceLandmarker.createFromOptions(filesetResolver, {
-                    baseOptions: {
-                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
-                        delegate: "CPU"
-                    },
-                    outputFaceBlendshapes: false,
-                    outputFacialTransformationMatrixes: false,
-                    runningMode: "VIDEO",
-                    numFaces: 1
-                });
-            }
-
+                    runningMode: 'VIDEO',
+                    numFaces: 1,
+                })
+            );
             faceLandmarkerRef.current = landmarker;
+            setError(null);
             setIsReady(true);
-            // Reset calibration for new session
-            calibrationSamples.current = [];
-            isCalibrated.current = false;
-            yRefRef.current = null;
-        } catch (err: any) {
-            console.error(err);
-            setError("Gagal memuat model AI: " + err.message);
+        } catch (err) {
+            console.error('[FaceScroll] Init error:', err);
+            needsInitRef.current = true;
+            setError(MODEL_ERROR_MESSAGE);
         }
     }, []);
 
@@ -171,7 +178,6 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
             yRefRef.current = median;
             isCalibrated.current = true;
             smoother.current.reset(median);
-            console.log(`[FaceScroll] Calibrated: yRef=${median.toFixed(4)}, deadzone=±${CONFIG.DEADZONE}`);
         }
     }, []);
 
@@ -181,11 +187,10 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
 
         faceLostTimerRef.current = window.setTimeout(() => {
             setIsFaceLost(true);
-            setHeadPosition(0);
+            headPositionStore.set(0);
             debugSpeedRef.current = 0;
-            console.log('[FaceScroll] Face lost — auto-stop scroll');
         }, CONFIG.FACE_LOST_TIMEOUT_MS);
-    }, []);
+    }, [headPositionStore]);
 
     const handleFaceFound = useCallback(() => {
         if (faceLostTimerRef.current !== null) {
@@ -193,192 +198,171 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
             faceLostTimerRef.current = null;
         }
         setIsFaceLost(false);
-        lastFaceSeenRef.current = performance.now();
     }, []);
 
-    // ─── Detection Loop (STABLE — no mutable deps) ───
-    // Reads `enabledRef` and `onScrollRef` from refs to avoid re-creation
-    const predictWebcam = useCallback(() => {
+    const stopCamera = useCallback(() => {
+        stopLoopRef.current?.();
+        stopLoopRef.current = null;
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((track) => track.stop());
+            streamRef.current = null;
+        }
+        if (videoRef.current) {
+            videoRef.current.onloadeddata = null;
+            videoRef.current.srcObject = null;
+        }
+        if (faceLostTimerRef.current !== null) {
+            clearTimeout(faceLostTimerRef.current);
+            faceLostTimerRef.current = null;
+        }
+    }, []);
+
+    // ─── Per-frame detection (called once per new camera frame) ───
+    const processFrame = useCallback((now: number) => {
         const video = videoRef.current;
         const faceLandmarker = faceLandmarkerRef.current;
-
-        if (!video || !faceLandmarker) return;
-
-        // Ensure video is playing and has valid dimensions
-        if (video.paused || video.ended || video.videoWidth === 0 || video.videoHeight === 0) {
-            requestRef.current = requestAnimationFrame(predictWebcam);
-            return;
-        }
+        if (!video || !faceLandmarker || !enabledRef.current) return;
+        if (video.paused || video.ended || video.videoWidth === 0 || video.videoHeight === 0) return;
 
         // ─── Frame Rate Throttle ───
-        const now = performance.now();
-        if (now - lastDetectTimeRef.current < targetInterval) {
-            if (enabledRef.current) requestRef.current = requestAnimationFrame(predictWebcam);
+        if (now - lastDetectTimeRef.current < targetInterval) return;
+        lastDetectTimeRef.current = now;
+
+        let results: ReturnType<FaceLandmarker['detectForVideo']>;
+        try {
+            results = faceLandmarker.detectForVideo(video, now);
+            frameErrorsRef.current = 0;
+        } catch (err) {
+            frameErrorsRef.current += 1;
+            console.warn('[FaceScroll] Frame error:', err);
+            if (frameErrorsRef.current >= CONFIG.MAX_FRAME_ERRORS) {
+                // Typically the GPU context was lost (iOS after the app was in the background).
+                stopCamera();
+                faceLandmarkerRef.current?.close();
+                faceLandmarkerRef.current = null;
+                needsInitRef.current = true;
+                setIsReady(false);
+                setError(FRAME_ERROR_MESSAGE);
+            }
             return;
         }
 
-        if (video.currentTime !== lastVideoTimeRef.current) {
-            lastVideoTimeRef.current = video.currentTime;
-            lastDetectTimeRef.current = now;
-
-            const results = faceLandmarker.detectForVideo(video, now);
-
-            if (results.faceLandmarks && results.faceLandmarks.length > 0) {
-                // ─── Face Found ───
-                handleFaceFound();
-
-                const landmarks = results.faceLandmarks[0];
-                const noseTip = landmarks[4]; // Landmark ID 4 — Nose Tip (per docs)
-                const currentY = noseTip.y;
-
-                // ─── Z-Depth "Too Close" Check ───
-                const zDepth = noseTip.z;
-                setIsTooClose(zDepth < CONFIG.Z_TOO_CLOSE_THRESHOLD);
-
-                // ─── Auto-calibrate with first N frames ───
-                calibrate(currentY);
-
-                if (!isCalibrated.current || yRefRef.current === null) {
-                    // Still calibrating — skip scroll
-                    if (enabledRef.current) requestRef.current = requestAnimationFrame(predictWebcam);
-                    return;
-                }
-
-                // ─── EMA Smoothing ───
-                const smoothedY = smoother.current.update(currentY);
-                const deltaY = smoothedY - yRefRef.current;
-
-                debugRatioRef.current = smoothedY;
-
-                // ─── Deadzone & Velocity Calculation ───
-                let speed = 0;
-                let normalizedPosition = 0; // For UI indicator
-
-                if (Math.abs(deltaY) > CONFIG.DEADZONE) {
-                    const direction = deltaY > 0 ? 1 : -1; // +1 = down, -1 = up
-                    const intensity = Math.abs(deltaY) - CONFIG.DEADZONE;
-                    const sensitivity = isMobile.current ? CONFIG.SENSITIVITY_MOBILE : CONFIG.SENSITIVITY_DESKTOP;
-
-                    speed = direction * Math.min(
-                        CONFIG.BASE_SCROLL_SPEED + (intensity * sensitivity),
-                        CONFIG.MAX_SCROLL_SPEED
-                    );
-
-                    // Normalized position for UI bar: map deltaY to -1..+1 range
-                    // Max useful deltaY is about 0.25, so scale accordingly
-                    normalizedPosition = Math.max(-1, Math.min(1, deltaY / 0.20));
-                } else {
-                    // In deadzone — position is proportional but scaled smaller
-                    normalizedPosition = (deltaY / CONFIG.DEADZONE) * 0.3;
-                }
-
-                debugSpeedRef.current = speed;
-                setHeadPosition(normalizedPosition);
-
-                if (speed !== 0) {
-                    onScrollRef.current(speed);
-                }
-            } else {
-                // ─── No Face Detected ───
-                handleFaceLost();
-            }
+        if (!results.faceLandmarks || results.faceLandmarks.length === 0) {
+            handleFaceLost();
+            return;
         }
 
-        if (enabledRef.current) {
-            requestRef.current = requestAnimationFrame(predictWebcam);
-        }
-    }, [calibrate, targetInterval, handleFaceFound, handleFaceLost]); // ← NO onScroll, NO enabled
+        // ─── Face Found ───
+        handleFaceFound();
 
-    // ─── Start Camera (STABLE — no predictWebcam dep) ───
+        const landmarks = results.faceLandmarks[0];
+        const currentY = landmarks[4].y; // Landmark 4 — nose tip
+
+        setIsTooClose(isFaceTooClose(landmarks));
+
+        // ─── Auto-calibrate with first N frames ───
+        calibrate(currentY);
+        if (!isCalibrated.current || yRefRef.current === null) return;
+
+        // ─── EMA Smoothing ───
+        const smoothedY = smoother.current.update(currentY);
+        const deltaY = smoothedY - yRefRef.current;
+        debugRatioRef.current = smoothedY;
+
+        // ─── Deadzone & Velocity Calculation ───
+        let speed = 0;
+        let normalizedPosition: number;
+
+        if (Math.abs(deltaY) > CONFIG.DEADZONE) {
+            const direction = deltaY > 0 ? 1 : -1; // +1 = down, -1 = up
+            const intensity = Math.abs(deltaY) - CONFIG.DEADZONE;
+            const sensitivity = isMobile.current ? CONFIG.SENSITIVITY_MOBILE : CONFIG.SENSITIVITY_DESKTOP;
+            speed = direction * Math.min(CONFIG.BASE_SCROLL_SPEED + intensity * sensitivity, CONFIG.MAX_SCROLL_SPEED);
+            // Normalized position for the indicator: max useful deltaY is about 0.2.
+            normalizedPosition = Math.max(-1, Math.min(1, deltaY / 0.2));
+        } else {
+            // In deadzone — position is proportional but scaled smaller
+            normalizedPosition = (deltaY / CONFIG.DEADZONE) * 0.3;
+        }
+
+        debugSpeedRef.current = speed;
+        headPositionStore.set(Math.round(normalizedPosition * CONFIG.POSITION_STEPS) / CONFIG.POSITION_STEPS);
+
+        if (speed !== 0) onScrollRef.current(speed);
+    }, [calibrate, targetInterval, handleFaceFound, handleFaceLost, headPositionStore, stopCamera]);
+
+    // ─── Start Camera ───
     const startCamera = useCallback(async () => {
-        if (!videoRef.current) return;
+        if (!videoRef.current || streamRef.current) return;
 
         try {
             const mobile = isMobile.current;
-            const stream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                    width: mobile ? 320 : 640,
-                    height: mobile ? 240 : 480,
-                    facingMode: "user",
-                    ...(mobile ? { frameRate: { ideal: 15, max: 20 } } : {})
-                }
+            const stream = await openFrontCamera({
+                width: mobile ? 320 : 640,
+                height: mobile ? 240 : 480,
+                ...(mobile ? { frameRate: { ideal: 15, max: 20 } } : {}),
             });
 
-            if (videoRef.current) {
-                videoRef.current.srcObject = stream;
-                // Use onloadeddata (assignment) instead of addEventListener to prevent stacking
-                videoRef.current.onloadeddata = () => {
-                    predictWebcam();
-                };
-                streamRef.current = stream;
+            // Disabled or hidden while the permission prompt was open: release the camera again.
+            if (!enabledRef.current || document.hidden || !videoRef.current) {
+                stream.getTracks().forEach((track) => track.stop());
+                return;
             }
-        } catch (err: any) {
-            console.error(err);
-            setError("Gagal mengakses kamera: " + err.message);
-        }
-    }, [predictWebcam]);
 
-    // ─── Initialize MediaPipe lazily, only the first time the feature is enabled ───
-    // Avoids downloading the tasks-vision WASM + face model on every surah page visit.
-    const initStartedRef = useRef(false);
+            streamRef.current = stream;
+            const video = videoRef.current;
+            video.srcObject = stream;
+            video.onloadeddata = () => {
+                stopLoopRef.current?.();
+                stopLoopRef.current = onEachVideoFrame(video, processFrame);
+            };
+        } catch (err) {
+            console.error('[FaceScroll] Camera error:', err);
+            setError(cameraErrorMessage(err));
+        }
+    }, [processFrame]);
+
+    // ─── Initialize MediaPipe when first enabled (or again after it had to be dropped) ───
     useEffect(() => {
-        if (!enabled || initStartedRef.current) return;
-        initStartedRef.current = true;
-        initializeFaceLandmarker();
+        if (!enabled || !needsInitRef.current) return;
+        void initializeFaceLandmarker();
     }, [enabled, initializeFaceLandmarker]);
 
     // ─── Cleanup face landmarker/camera on unmount ───
     useEffect(() => {
         return () => {
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach(track => track.stop());
-                streamRef.current = null;
-            }
-            if (faceLandmarkerRef.current) {
-                faceLandmarkerRef.current.close();
-                faceLandmarkerRef.current = null;
-            }
-            if (faceLostTimerRef.current !== null) {
-                clearTimeout(faceLostTimerRef.current);
-            }
+            stopCamera();
+            faceLandmarkerRef.current?.close();
+            faceLandmarkerRef.current = null;
         };
-    }, []);
+    }, [stopCamera]);
 
     // ─── Start/Stop camera based on enabled + isReady ───
-    // Dependencies: only isReady and enabled (both primitive values).
-    // startCamera and predictWebcam are now stable — no need to include them.
     useEffect(() => {
         if (isReady && enabled) {
-            // Reset calibration on re-enable
-            calibrationSamples.current = [];
-            isCalibrated.current = false;
-            yRefRef.current = null;
-            smoother.current.reset(0.5);
-            setIsFaceLost(false);
-            setIsTooClose(false);
-            setHeadPosition(0);
-            startCamera();
-            // Don't start rAF here — startCamera's onloadeddata will start it
+            setError(null); // a camera problem from the last session may be solved now
+            resetSession();
+            void startCamera();
         } else {
-            if (requestRef.current) cancelAnimationFrame(requestRef.current);
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach(track => track.stop());
-                streamRef.current = null;
-            }
-            if (videoRef.current) {
-                videoRef.current.onloadeddata = null;
-                videoRef.current.srcObject = null;
-            }
-            if (faceLostTimerRef.current !== null) {
-                clearTimeout(faceLostTimerRef.current);
-                faceLostTimerRef.current = null;
-            }
+            stopCamera();
         }
-        return () => {
-            if (requestRef.current) cancelAnimationFrame(requestRef.current);
-        }
+        // startCamera/stopCamera/resetSession are stable; only these two values decide.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isReady, enabled]);
+
+    // ─── Tab in the background: turn the camera off (battery, privacy), back on when visible ───
+    useEffect(() => {
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                stopCamera();
+            } else if (enabledRef.current && isReadyRef.current) {
+                resetSession();
+                void startCamera();
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    }, [resetSession, startCamera, stopCamera]);
 
     return {
         videoRef,
@@ -386,7 +370,7 @@ export const useFaceScroll = ({ onScroll, enabled }: UseFaceScrollProps): UseFac
         error,
         isFaceLost,
         isTooClose,
-        headPosition,
+        headPositionStore,
         debugRefs: { ratio: debugRatioRef, speed: debugSpeedRef },
     };
 };

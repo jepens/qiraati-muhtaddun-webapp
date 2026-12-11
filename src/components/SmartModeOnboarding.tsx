@@ -154,7 +154,7 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                                     { icon: Hand, title: 'Hands-Free', desc: 'Baca Al-Quran sambil berwudhu, makan, atau beraktivitas lainnya' },
                                 ] : [
                                     { icon: MousePointer2, title: 'Virtual Pointer & Click', desc: 'Telunjuk ☝️ arahkan kursor. Cubit (Pinch) 🤏 untuk KLIK.' },
-                                    { icon: Hand, title: 'Grab Scroll', desc: 'Kepalkan tangan (Grab) ✊ dan gerakkan untuk SCROLL.' },
+                                    { icon: Hand, title: 'Grab Scroll', desc: 'Kepalkan tangan (Grab) ✊ untuk menggulir ke bawah perlahan. Buka tangan untuk berhenti.' },
                                     { icon: Sparkles, title: 'Audio & Search', desc: '👍 Play/Stop Audio Full • ✌️ Voice Search' },
                                 ]).map(({ icon: Icon, title, desc }) => (
                                     <div key={title} className="flex items-start gap-3 p-3 rounded-xl border border-border/30 bg-card">
@@ -209,7 +209,7 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                                         num: 2,
                                         icon: MousePointer2,
                                         title: 'Pointer, Click & Scroll',
-                                        desc: '☝️ Arahkan pointer. 🤏 Cubit untuk KLIK/BUKA MENU. ✊ Kepal & geser untuk SCROLL.',
+                                        desc: '☝️ Arahkan pointer. 🤏 Cubit untuk KLIK/BUKA MENU. ✊ Kepalkan tangan untuk menggulir ke bawah.',
                                         color: 'text-violet-500 bg-violet-500/10',
                                     },
                                     {

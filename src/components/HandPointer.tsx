@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Play, Bookmark, BookOpen, Copy, X, type LucideIcon } from 'lucide-react';
 import type { PointerPosition } from '@/hooks/useHandGesture';
+import { useStoreValue, type ValueStore } from '@/lib/valueStore';
 
 const TRAIL_MAX_LENGTH = 10;
 
@@ -12,7 +13,8 @@ export interface AyatActionTarget {
 }
 
 interface HandPointerProps {
-    pointer: PointerPosition | null;
+    /** Changes every camera frame; read here so only this component re-renders. */
+    pointerStore: ValueStore<PointerPosition | null>;
     isPinching: boolean;
     isGrabbing: boolean;
     isActive: boolean;
@@ -89,7 +91,7 @@ const findInteractiveElement = (x: number, y: number): HTMLElement | null => {
 };
 
 export const HandPointer = ({
-    pointer,
+    pointerStore,
     isPinching,
     isGrabbing,
     isActive,
@@ -100,6 +102,7 @@ export const HandPointer = ({
     onAyatCopy,
     scrollVelocity = 0,
 }: HandPointerProps) => {
+    const pointer = useStoreValue(pointerStore);
     const [state, setState] = useState<PointerState>('idle');
     const [hoveredAyat, setHoveredAyat] = useState<AyatActionTarget | null>(null);
     const [popoverTarget, setPopoverTarget] = useState<AyatActionTarget | null>(null);

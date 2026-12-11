@@ -1,4 +1,5 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
+import { createReadStream, readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
@@ -6,6 +7,47 @@ import viteCompression from 'vite-plugin-compression';
 import { ViteImageOptimizer } from 'vite-plugin-image-optimizer';
 import { VitePWA } from 'vite-plugin-pwa';
 import { SUPABASE_PUBLIC_CACHE, supabasePublicCachePattern } from './src/lib/pwaCache';
+
+// ─── MediaPipe (Smart Mode) ───
+// The WASM files are served from this site under the exact version of the installed package,
+// so the JS API and the WASM always match and no request goes to jsDelivr. Only the classic
+// SIMD and non-SIMD builds are needed (FilesetResolver picks one); the module build is not.
+const MEDIAPIPE_DIR = path.resolve(__dirname, 'node_modules/@mediapipe/tasks-vision');
+const MEDIAPIPE_VERSION: string = JSON.parse(readFileSync(path.join(MEDIAPIPE_DIR, 'package.json'), 'utf8')).version;
+const MEDIAPIPE_WASM_BASE = `mediapipe/${MEDIAPIPE_VERSION}/wasm`;
+const MEDIAPIPE_WASM_FILES = [
+  'vision_wasm_internal.js',
+  'vision_wasm_internal.wasm',
+  'vision_wasm_nosimd_internal.js',
+  'vision_wasm_nosimd_internal.wasm',
+];
+
+function mediapipeWasm(): Plugin {
+  return {
+    name: 'mediapipe-wasm',
+    // Dev server: serve the files straight from node_modules.
+    configureServer(server) {
+      const prefix = `/${MEDIAPIPE_WASM_BASE}/`;
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0];
+        const file = url.startsWith(prefix) ? url.slice(prefix.length) : '';
+        if (!MEDIAPIPE_WASM_FILES.includes(file)) return next();
+        res.setHeader('Content-Type', file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript');
+        createReadStream(path.join(MEDIAPIPE_DIR, 'wasm', file)).pipe(res);
+      });
+    },
+    // Build: emit them as assets, so the compression plugins also make .gz/.br copies.
+    generateBundle() {
+      for (const file of MEDIAPIPE_WASM_FILES) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `${MEDIAPIPE_WASM_BASE}/${file}`,
+          source: readFileSync(path.join(MEDIAPIPE_DIR, 'wasm', file)),
+        });
+      }
+    },
+  };
+}
 
 
 // https://vitejs.dev/config/
@@ -47,8 +89,12 @@ export default defineConfig(({ mode }) => {
       },
     },
   },
+  define: {
+    __MEDIAPIPE_VERSION__: JSON.stringify(MEDIAPIPE_VERSION),
+  },
   plugins: [
     react(),
+    mediapipeWasm(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'favicon-16x16.png', 'favicon-32x32.png', 'apple-touch-icon.png'],
@@ -80,6 +126,17 @@ export default defineConfig(({ mode }) => {
         // chunks/font-weights it actually needs instead of all of them up front.
         globPatterns: ['**/*.{css,html,ico,png,svg}'],
         runtimeCaching: [
+          {
+            // Smart Mode: MediaPipe WASM (versioned path) and models (versioned file names).
+            // Large (10 MB WASM, 4–8 MB models) and never change at the same URL: download once.
+            urlPattern: /\/mediapipe\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'mediapipe',
+              expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
           {
             // Hashed JS chunks: serve fast from cache, revalidate in the background.
             // Content-hashed filenames make stale-while-revalidate safe.
@@ -211,13 +268,16 @@ export default defineConfig(({ mode }) => {
         lossless: true,
       },
     }),
+    // The default filter (js, mjs, json, css, html) plus the MediaPipe WASM (10 MB → about 2.5 MB).
     viteCompression({
       algorithm: 'gzip',
       ext: '.gz',
+      filter: /\.(js|mjs|json|css|html|wasm)$/i,
     }),
     viteCompression({
       algorithm: 'brotliCompress',
       ext: '.br',
+      filter: /\.(js|mjs|json|css|html|wasm)$/i,
     }),
     mode === 'development' &&
     componentTagger(),

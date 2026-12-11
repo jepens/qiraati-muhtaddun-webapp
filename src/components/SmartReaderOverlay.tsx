@@ -1,6 +1,8 @@
 import React from 'react';
 import { Loader2, Camera, X, ChevronDown, ChevronUp, AlertTriangle, EyeOff, Hand } from 'lucide-react';
 import type { HandGestureName } from '@/hooks/useHandGesture';
+import { isSmartModeDebug } from '@/lib/mediapipe';
+import { useStoreValue, type ValueStore } from '@/lib/valueStore';
 
 // ─── Types ───
 type OverlayMode = 'face' | 'hand';
@@ -12,7 +14,8 @@ interface SmartReaderOverlayProps {
     isReady: boolean;
     isFaceLost?: boolean;
     isTooClose?: boolean;
-    headPosition?: number;
+    /** Head position -1..1; changes every camera frame, so it is read only by the indicator. */
+    headPositionStore?: ValueStore<number>;
     error?: string | null;
     debugRefs?: { ratio: React.MutableRefObject<number>; speed: React.MutableRefObject<number> };
     // Hand mode extras
@@ -35,11 +38,12 @@ const GESTURE_EMOJI: Record<string, string> = {
 
 // ─── Vertical Scroll Indicator Bar ───
 const ScrollIndicatorBar: React.FC<{
-    headPosition: number;
+    headPositionStore: ValueStore<number>;
     isFaceLost: boolean;
     isTooClose: boolean;
     isReady: boolean;
-}> = ({ headPosition, isFaceLost, isReady, isTooClose }) => {
+}> = ({ headPositionStore, isFaceLost, isReady, isTooClose }) => {
+    const headPosition = useStoreValue(headPositionStore);
     if (!isReady) return null;
 
     const getIndicatorColor = () => {
@@ -106,7 +110,7 @@ const SmartReaderOverlay: React.FC<SmartReaderOverlayProps> = ({
     isReady,
     isFaceLost = false,
     isTooClose = false,
-    headPosition = 0,
+    headPositionStore,
     error,
     debugRefs,
     gesture = 'None',
@@ -117,19 +121,26 @@ const SmartReaderOverlay: React.FC<SmartReaderOverlayProps> = ({
 }) => {
     const [isExpanded, setIsExpanded] = React.useState(false);
     const [, forceUpdate] = React.useReducer((x) => x + 1, 0);
+    // Tuning numbers are for developers only (?smartdebug=1), not for readers.
+    const [showDebug] = React.useState(isSmartModeDebug);
+
+    // A problem (camera refused, model not loaded) must be seen: open the panel to show it.
+    React.useEffect(() => {
+        if (error) setIsExpanded(true);
+    }, [error]);
 
     React.useEffect(() => {
-        if (!debugRefs || mode !== 'face') return;
+        if (!showDebug || !debugRefs || mode !== 'face') return;
         const interval = setInterval(() => forceUpdate(), 200);
         return () => clearInterval(interval);
-    }, [debugRefs, mode]);
+    }, [showDebug, debugRefs, mode]);
 
     return (
         <>
             {/* ── Vertical Scroll Indicator Bar (face mode only) ── */}
-            {mode === 'face' && (
+            {mode === 'face' && headPositionStore && (
                 <ScrollIndicatorBar
-                    headPosition={headPosition}
+                    headPositionStore={headPositionStore}
                     isFaceLost={isFaceLost}
                     isTooClose={isTooClose}
                     isReady={isReady}
@@ -184,9 +195,9 @@ const SmartReaderOverlay: React.FC<SmartReaderOverlayProps> = ({
                         </div>
                     )}
                     {/* Error Overlay */}
-                    {isExpanded && error && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-red-500/80 text-white p-1.5 text-center gap-1 z-10">
-                            <span className="text-[9px] font-medium leading-tight">{error}</span>
+                    {error && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-red-500/80 text-white z-10">
+                            <AlertTriangle className={isExpanded ? 'w-5 h-5' : 'w-3 h-3'} aria-hidden="true" />
                         </div>
                     )}
                     {/* Face Lost Overlay (face mode) */}
@@ -204,7 +215,7 @@ const SmartReaderOverlay: React.FC<SmartReaderOverlayProps> = ({
                         </div>
                     )}
                     {/* Debug Overlay (face mode) */}
-                    {mode === 'face' && isExpanded && isReady && debugRefs && debugRefs.ratio && (
+                    {showDebug && mode === 'face' && isExpanded && isReady && debugRefs && debugRefs.ratio && (
                         <div className="absolute top-0 left-0 bg-black/60 text-white text-[8px] p-0.5 font-mono rounded-br-md z-10">
                             Y: {debugRefs.ratio.current.toFixed(3)} <br />
                             S: {debugRefs.speed.current.toFixed(0)}
@@ -285,8 +296,13 @@ const SmartReaderOverlay: React.FC<SmartReaderOverlayProps> = ({
                         )}
 
                         {/* Instruction */}
+                        {error && (
+                            <p role="alert" className="text-[11px] leading-snug text-red-300 text-center">
+                                {error}
+                            </p>
+                        )}
                         <p className="text-[9px] text-muted-foreground leading-tight text-center">
-                            {error ? "Error"
+                            {error ? 'Smart Mode tidak bisa berjalan'
                                 : !isReady ? "Memuat model AI..."
                                     : mode === 'face'
                                         ? (isFaceLost ? "Arahkan wajah ke kamera" : isTooClose ? "Jauhkan wajah" : "Tundukkan untuk scroll ↓")
