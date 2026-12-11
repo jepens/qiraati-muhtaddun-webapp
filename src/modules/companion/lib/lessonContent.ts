@@ -54,10 +54,10 @@ const isArabicText = (value: unknown, max: number): value is string =>
 
 const HARAKAT = /[ً-ٰٟ]/g;
 
-/** The voweled form must be the same letter; alif carries its vowel on a hamzah (أَ). */
+/** The voweled form must be the same letter; alif carries its vowel on a hamzah (أَ أُ, or إِ below). */
 function voweledMatches(char: string, voweled: string): boolean {
   const base = voweled.replace(HARAKAT, '').charAt(0);
-  return base === char || (char === 'ا' && base === 'أ');
+  return base === char || (char === 'ا' && (base === 'أ' || base === 'إ'));
 }
 
 function parseLetter(raw: Record<string, unknown>): LessonContent | null {
@@ -117,7 +117,7 @@ export function parseLessonContent(kind: LessonKind, raw: unknown): LessonConten
 }
 
 export const LESSON_KIND_LABEL: Record<LessonKind, string> = {
-  letter: 'Mengenal huruf',
+  letter: 'Pengenalan',
   drill: 'Latihan',
   reading: 'Membaca',
 };
