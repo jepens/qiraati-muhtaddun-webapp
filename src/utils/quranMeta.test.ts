@@ -9,6 +9,10 @@ import {
     computeStreak,
     khatamStats,
     diffDays,
+    juzStartingAt,
+    surahJuzRange,
+    hasSajdahMark,
+    SAJDAH_MARK,
 } from './quranMeta';
 
 describe('SURAH_AYAT_COUNTS', () => {
@@ -159,5 +163,41 @@ describe('diffDays', () => {
     it('selisih hari benar dua arah', () => {
         expect(diffDays('2026-07-01', '2026-07-11')).toBe(10);
         expect(diffDays('2026-07-11', '2026-07-01')).toBe(-10);
+    });
+});
+
+describe('penanda juz', () => {
+    it('mengenali ayat pertama setiap juz, dan hanya itu', () => {
+        expect(juzStartingAt(1, 1)).toBe(1);
+        expect(juzStartingAt(2, 142)).toBe(2);
+        expect(juzStartingAt(78, 1)).toBe(30);
+        expect(juzStartingAt(2, 141)).toBeNull();
+        expect(juzStartingAt(2, 143)).toBeNull();
+        const starts = [];
+        for (let surah = 1; surah <= 114; surah++) {
+            for (let ayat = 1; ayat <= SURAH_AYAT_COUNTS[surah - 1]; ayat++) {
+                const juz = juzStartingAt(surah, ayat);
+                if (juz) starts.push(juz);
+            }
+        }
+        expect(starts).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+    });
+
+    it('memberi rentang juz sebuah surat', () => {
+        expect(surahJuzRange(1)).toEqual([1, 1]);
+        expect(surahJuzRange(2)).toEqual([1, 3]);
+        expect(surahJuzRange(18)).toEqual([15, 16]);
+        expect(surahJuzRange(36)).toEqual([22, 23]);
+        expect(surahJuzRange(114)).toEqual([30, 30]);
+        expect(surahJuzRange(0)).toBeNull();
+        expect(surahJuzRange(115)).toBeNull();
+    });
+});
+
+describe('penanda sajdah', () => {
+    it('membaca tanda ۩ yang ada di teks Kemenag', () => {
+        // As-Sajdah 32:15, akhir teks dari equran.id
+        expect(hasSajdahMark('وَهُمْ لَا يَسْتَكْبِرُوْنَ ' + SAJDAH_MARK + ' ')).toBe(true);
+        expect(hasSajdahMark('الْحَمْدُ لِلّٰهِ رَبِّ الْعٰلَمِيْنَۙ')).toBe(false);
     });
 });

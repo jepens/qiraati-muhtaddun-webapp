@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Bookmark, BookmarkCheck, BookOpenText, Copy, Pause, Play, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { hasSajdahMark } from '@/utils/quranMeta';
 import { ARABIC_FONT_SIZE, READING_TEXT_CLASS } from '@/lib/readerSettings';
 import type { ReaderFontSize } from '@/lib/readerSettings';
 
@@ -131,6 +132,17 @@ const AyatCardComponent = ({
         <ActionButton label={`Bagikan ayat ${number}`} onClick={() => onShare(ayat)}>
           <Share2 aria-hidden="true" />
         </ActionButton>
+
+        {hasSajdahMark(ayat.teksArab) && (
+          <span
+            className="ml-auto inline-flex items-center gap-1 rounded-full border border-gold/50 bg-gold/10 px-2.5 py-1 text-xs font-medium text-gold"
+            title="Ayat sajdah: disunnahkan sujud tilawah setelah membaca atau mendengar ayat ini"
+          >
+            <span aria-hidden="true" className="font-arabic text-base leading-none">۩</span>
+            Ayat Sajdah
+            <span className="sr-only">, disunnahkan sujud tilawah</span>
+          </span>
+        )}
       </div>
 
       <p

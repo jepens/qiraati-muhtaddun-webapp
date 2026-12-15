@@ -66,6 +66,31 @@ export function fromGlobalAyat(global: number): { surah: number; ayat: number } 
     return { surah: lo + 1, ayat: global - CUMULATIVE[lo] };
 }
 
+/** Juz yang dimulai tepat di (surah, ayat), atau null bila bukan awal juz. */
+export function juzStartingAt(surah: number, ayat: number): number | null {
+    const index = JUZ_STARTS.findIndex(([s, a]) => s === surah && a === ayat);
+    return index === -1 ? null : index + 1;
+}
+
+/** Juz pertama dan terakhir yang dilewati sebuah surat, atau null bila nomor surat tidak sah. */
+export function surahJuzRange(surah: number): [number, number] | null {
+    const count = SURAH_AYAT_COUNTS[surah - 1];
+    if (!count) return null;
+    const first = getJuz(surah, 1);
+    const last = getJuz(surah, count);
+    return first === null || last === null ? null : [first, last];
+}
+
+/**
+ * Tanda sajdah (U+06E9 ۩). Teks Kemenag yang ditampilkan Qiraati memuatnya di ke-15 ayat sajdah,
+ * jadi penanda di layar selalu sesuai dengan mushaf yang dibaca, tanpa daftar terpisah.
+ */
+export const SAJDAH_MARK = '\u06E9';
+
+export function hasSajdahMark(teksArab: string): boolean {
+    return teksArab.includes(SAJDAH_MARK);
+}
+
 /** Nomor juz (1–30) dari (surah, ayat). */
 export function getJuz(surah: number, ayat: number): number | null {
     const g = toGlobalAyat(surah, ayat);
