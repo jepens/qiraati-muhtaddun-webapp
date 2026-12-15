@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMe
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   AArrowDown, AArrowUp, ArrowLeft, BookOpenText, ChevronDown, ChevronLeft, ChevronRight,
-  Contrast, FastForward, Hand, Moon, Pause, Play, ScanFace, ScrollText, Settings2, Square, Sun, X,
+  Contrast, FastForward, Hand, Moon, Pause, Play, ScrollText, Settings2, Square, Sun, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -36,8 +36,7 @@ import { useAyatAudio } from '@/hooks/useAyatAudio';
 import { quranMediaTrack, useMediaSession } from '@/hooks/useMediaSession';
 import { MemorizePanel } from '@/components/quran/MemorizePanel';
 import { DEFAULT_MEMORIZE, progressLabel, type MemorizeSettings } from '@/lib/memorize';
-import { useFaceScroll } from '@/hooks/useFaceScroll';
-import { useHandGesture } from '@/hooks/useHandGesture';
+import { useHandGesture, type HandCommand } from '@/hooks/useHandGesture';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 import SmartReaderOverlay from '@/components/SmartReaderOverlay';
@@ -109,7 +108,7 @@ const SurahDetail: React.FC = () => {
   const { getAudioFull } = useAudioUrls();
   const { isBookmarked, toggleBookmark } = useBookmarks();
   const { updateLastRead } = useLastRead();
-  const { isSmartMode, setIsSmartMode, gestureType, setGestureType } = useSmartReader();
+  const { isSmartMode, setIsSmartMode } = useSmartReader();
 
   // Refs
   // Daftar ayat. Hanya di Smart Mode elemen ini menggulung sendiri; selain itu halaman yang menggulung.
@@ -158,7 +157,6 @@ const SurahDetail: React.FC = () => {
   const [tafsirModalOpen, setTafsirModalOpen] = useState(false);
   const [tafsirModalAyat, setTafsirModalAyat] = useState<number | null>(null);
   const [smartOnboardingOpen, setSmartOnboardingOpen] = useState(false);
-  const [onboardingType, setOnboardingType] = useState<'head' | 'hand'>('head');
   const isMobile = useIsMobile();
   const searchWidgetRef = useRef<SearchWidgetHandle>(null);
 
@@ -473,10 +471,7 @@ const SurahDetail: React.FC = () => {
     if (ayatListRef.current) ayatListRef.current.scrollTop = 0;
   }, [navigate, stopAllAudio]);
 
-  // ─── Smart Reader ───
-
-  const isHandMode = gestureType === 'hand';
-  const isFaceMode = gestureType === 'head';
+  // ─── Smart Reader (gestur tangan, layar lebar) ───
 
   // Smart Mode memindahkan gulir dari halaman ke kontainer daftar ayat (dan sebaliknya),
   // jadi posisi baca dicatat dulu lalu dikembalikan setelah tata letak berubah.
@@ -494,24 +489,12 @@ const SurahDetail: React.FC = () => {
     restoreAnchor(anchor, isSmartMode);
   }, [isSmartMode, restoreAnchor]);
 
-  // ── Face scroll (mobile) ──
-  const handleFaceScroll = useCallback((speed: number) => {
-    if (ayatListRef.current) ayatListRef.current.scrollTop += speed;
-  }, []);
-
-  const { videoRef, isReady: isFaceReady, error: faceError, isFaceLost, isTooClose, headPositionStore, debugRefs } = useFaceScroll({
-    enabled: isSmartMode && isFaceMode,
-    onScroll: handleFaceScroll,
-  });
-
-  // ── Hand gesture (desktop) ──
-
   // Ref to always hold the latest playFullSurah — same pattern as searchWidgetRef for Victory
   const playFullSurahRef = useRef(playFullSurah);
   useEffect(() => { playFullSurahRef.current = playFullSurah; }, [playFullSurah]);
 
-  const handleGesture = useCallback((gesture: string) => {
-    switch (gesture) {
+  const handleCommand = useCallback((command: HandCommand) => {
+    switch (command) {
       case 'Victory':
         // Toggle search drawer — open with mic if closed, close if open
         if (searchWidgetRef.current?.isOpen) {
@@ -537,17 +520,11 @@ const SurahDetail: React.FC = () => {
     isPinching,
     isGrabbing,
     isHandDetected,
-    scrollVelocity,
   } = useHandGesture({
-    enabled: isSmartMode && isHandMode,
-    onGesture: handleGesture,
-    containerRef: tafsirModalOpen ? tafsirContentRef : ayatListRef,
+    enabled: isSmartMode,
+    onCommand: handleCommand,
+    scrollTargetRef: tafsirModalOpen ? tafsirContentRef : ayatListRef,
   });
-
-  // Combined video ref — use the active one
-  const activeVideoRef = isHandMode ? handVideoRef : videoRef;
-  const activeReady = isHandMode ? isHandReady : isFaceReady;
-  const activeError = isHandMode ? handError : faceError;
 
   const isAudioActive = isPlayingFull || playingAyat !== null;
 
@@ -1016,31 +993,25 @@ const SurahDetail: React.FC = () => {
       {/* ── Smart Reader Overlay — floating widget ── */}
       {isSmartMode && (
         <SmartReaderOverlay
-          mode={isHandMode ? 'hand' : 'face'}
-          videoRef={activeVideoRef}
-          canvasRef={isHandMode ? handCanvasRef : undefined}
-          isReady={activeReady}
-          isFaceLost={isFaceMode ? isFaceLost : false}
-          isTooClose={isFaceMode ? isTooClose : false}
-          headPositionStore={isFaceMode ? headPositionStore : undefined}
-          error={activeError}
-          debugRefs={isFaceMode ? debugRefs : undefined}
-          gesture={isHandMode ? currentGesture : undefined}
-          isHandDetected={isHandMode ? isHandDetected : undefined}
-          isPinching={isHandMode ? isPinching : undefined}
-          isGrabbing={isHandMode ? isGrabbing : undefined}
+          videoRef={handVideoRef}
+          canvasRef={handCanvasRef}
+          isReady={isHandReady}
+          error={handError}
+          gesture={currentGesture}
+          isHandDetected={isHandDetected}
+          isPinching={isPinching}
+          isGrabbing={isGrabbing}
           onClose={() => switchSmartMode(false)}
         />
       )}
 
-      {/* ── Hand Pointer (desktop smart mode) ── */}
-      {isSmartMode && isHandMode && (
+      {/* ── Hand Pointer ── */}
+      {isSmartMode && (
         <HandPointer
           pointerStore={handPointerStore}
           isPinching={isPinching}
           isGrabbing={isGrabbing}
           isActive={isHandDetected}
-          scrollVelocity={scrollVelocity}
           onAyatPlay={(num) => playAyat(num)}
           onAyatBookmark={(num) => {
             if (surahData) toggleBookmark(surahData.nomor, surahData.namaLatin, num);
@@ -1076,75 +1047,38 @@ const SurahDetail: React.FC = () => {
         </button>
       )}
 
-      {/* ── Smart Mode FABs — Fixed Bottom-Right ── */}
-      {!isSmartMode && (
-        <div
-          className="fixed z-40 right-4 flex flex-col gap-2"
+      {/* ── Smart Mode button — tablet and desktop (hand gestures need room in front of the camera) ── */}
+      {!isSmartMode && !isMobile && (
+        <button
+          onClick={() => {
+            if (localStorage.getItem('smartmode-onboarding-skip-hand') === 'true') {
+              switchSmartMode(true);
+            } else {
+              setSmartOnboardingOpen(true);
+            }
+          }}
+          className="
+            fixed z-40 right-4
+            flex items-center gap-2
+            bg-sky-600 hover:bg-sky-500 active:bg-sky-700
+            text-white shadow-lg shadow-sky-600/30 hover:shadow-sky-500/40
+            rounded-full transition-all duration-200 active:scale-95
+            px-4 py-3 sm:px-5
+          "
           style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+          title="Smart Mode — kendali dengan gerakan tangan"
+          aria-label="Smart Mode: kendali dengan gerakan tangan"
         >
-          {/* Hand Gesture FAB — desktop only */}
-          {!isMobile && (
-            <button
-              onClick={() => {
-                setOnboardingType('hand');
-                if (localStorage.getItem('smartmode-onboarding-skip-hand') === 'true') {
-                  setGestureType('hand');
-                  switchSmartMode(true);
-                } else {
-                  setSmartOnboardingOpen(true);
-                }
-              }}
-              className="
-                flex items-center gap-2
-                bg-sky-600 hover:bg-sky-500 active:bg-sky-700
-                text-white shadow-lg shadow-sky-600/30 hover:shadow-sky-500/40
-                rounded-full transition-all duration-200 active:scale-95
-                px-4 py-3 sm:px-5
-              "
-              title="Smart Mode — Hand Gesture (desktop)"
-              aria-label="Smart Mode: kendali dengan gerakan tangan"
-            >
-              <Hand className="w-5 h-5" />
-              <span className="text-sm font-medium hidden sm:inline">Hand</span>
-            </button>
-          )}
-
-          {/* Face Gesture FAB — always visible */}
-          <button
-            onClick={() => {
-              setOnboardingType('head');
-              if (localStorage.getItem('smartmode-onboarding-skip-head') === 'true') {
-                setGestureType('head');
-                switchSmartMode(true);
-              } else {
-                setSmartOnboardingOpen(true);
-              }
-            }}
-            className="
-              flex items-center gap-2
-              bg-violet-600 hover:bg-violet-500 active:bg-violet-700
-              text-white shadow-lg shadow-violet-600/30 hover:shadow-violet-500/40
-              rounded-full transition-all duration-200 active:scale-95
-              px-4 py-3 sm:px-5
-            "
-            title="Smart Mode — Face Gesture"
-            aria-label="Smart Mode: gulir dengan gerakan kepala"
-          >
-            <ScanFace className="w-5 h-5" />
-            <span className="text-sm font-medium hidden sm:inline">Smart</span>
-          </button>
-        </div>
+          <Hand className="w-5 h-5" aria-hidden="true" />
+          <span className="text-sm font-medium hidden sm:inline">Smart Mode</span>
+        </button>
       )}
 
       {/* ── Smart Mode Onboarding Drawer ── */}
       <SmartModeOnboarding
         open={smartOnboardingOpen}
         onOpenChange={setSmartOnboardingOpen}
-        gestureType={onboardingType}
-        onActivate={() => {
-          setGestureType(onboardingType);
-          switchSmartMode(true);
-        }}
+        onActivate={() => switchSmartMode(true)}
       />
 
       {/* ── Search Widget (FAB + Drawer) ── */}

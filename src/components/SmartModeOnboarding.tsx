@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-    ScanFace, Camera, Hand, ArrowUpDown,
+    Camera, Hand, ArrowUpDown,
     ChevronRight, ChevronLeft, Check, X,
     Lightbulb, AlertTriangle, Loader2, Sparkles, MousePointer2
 } from 'lucide-react';
@@ -12,7 +12,6 @@ import {
     DrawerDescription,
 } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
-import type { GestureType } from '@/providers/SmartReaderContextDefinition';
 
 // ─── Types ───
 
@@ -20,14 +19,11 @@ interface SmartModeOnboardingProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onActivate: () => void;
-    /** Which gesture mode this onboarding is for */
-    gestureType?: GestureType;
 }
 
 type CameraStatus = 'idle' | 'checking' | 'granted' | 'denied';
 
-const STORAGE_KEY_HEAD = 'smartmode-onboarding-skip-head';
-const STORAGE_KEY_HAND = 'smartmode-onboarding-skip-hand';
+const STORAGE_KEY = 'smartmode-onboarding-skip-hand';
 
 // ─── Step Content ───
 
@@ -39,13 +35,10 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
     open,
     onOpenChange,
     onActivate,
-    gestureType = 'head',
 }) => {
     const [step, setStep] = useState(0);
     const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle');
     const [skipNextTime, setSkipNextTime] = useState(false);
-    const isMobileDevice = gestureType === 'head';
-    const STORAGE_KEY = gestureType === 'hand' ? STORAGE_KEY_HAND : STORAGE_KEY_HEAD;
 
     // ── Check camera permission without prompting ──
     const checkCameraPermission = useCallback(async () => {
@@ -102,7 +95,7 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
         setTimeout(() => {
             onActivate();
         }, 300);
-    }, [skipNextTime, onActivate, onOpenChange, STORAGE_KEY]);
+    }, [skipNextTime, onActivate, onOpenChange]);
 
     const goNext = () => setStep(s => Math.min(s + 1, TOTAL_STEPS - 1));
     const goBack = () => setStep(s => Math.max(s - 1, 0));
@@ -112,12 +105,8 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
             <DrawerContent className="max-h-[90vh]">
                 <DrawerHeader className="pb-1">
                     <DrawerTitle className="text-base flex items-center gap-2">
-                        {isMobileDevice ? (
-                            <ScanFace className="w-5 h-5 text-violet-500" />
-                        ) : (
-                            <Hand className="w-5 h-5 text-violet-500" />
-                        )}
-                        Smart Mode <span className="ml-1 text-[10px] bg-amber-500/20 text-amber-500 px-1.5 py-0.5 rounded border border-amber-500/30">BETA</span> — {isMobileDevice ? 'Head Gesture' : 'Hand Gesture'}
+                        <Hand className="w-5 h-5 text-violet-500" aria-hidden="true" />
+                        Smart Mode <span className="ml-1 text-[10px] bg-amber-500/20 text-amber-500 px-1.5 py-0.5 rounded border border-amber-500/30">BETA</span> — Gestur Tangan
                     </DrawerTitle>
                     <DrawerDescription className="text-xs">
                         {step === 0 && 'Fitur baca Al-Quran tanpa sentuh layar'}
@@ -134,28 +123,21 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                             {/* Hero */}
                             <div className="flex justify-center">
                                 <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-violet-500/20 to-violet-600/10 border border-violet-500/20 flex items-center justify-center">
-                                    <ScanFace className="w-10 h-10 text-violet-500" />
+                                    <Hand className="w-10 h-10 text-violet-500" aria-hidden="true" />
                                 </div>
                             </div>
 
                             <p className="text-center text-sm text-muted-foreground leading-relaxed">
                                 Smart Mode memungkinkan Anda membaca Al-Quran <strong className="text-foreground">tanpa menyentuh layar</strong>.
-                                {' '}{isMobileDevice
-                                    ? 'Cukup gerakkan kepala untuk scroll halaman.'
-                                    : 'Gunakan tangan untuk mengontrol pointer, klik, scroll, dan kontrol audio.'
-                                }
+                                {' '}Gerakkan tangan di depan kamera untuk menunjuk, mengklik, menggulir, dan mengatur audio.
                             </p>
 
                             {/* Feature cards */}
                             <div className="grid gap-2">
-                                {(isMobileDevice ? [
-                                    { icon: Camera, title: 'Face Tracking', desc: 'Deteksi wajah melalui kamera depan secara real-time' },
-                                    { icon: ArrowUpDown, title: 'Gesture Scroll', desc: 'Gerakkan kepala ke atas atau bawah untuk scroll halaman' },
-                                    { icon: Hand, title: 'Hands-Free', desc: 'Baca Al-Quran sambil berwudhu, makan, atau beraktivitas lainnya' },
-                                ] : [
-                                    { icon: MousePointer2, title: 'Virtual Pointer & Click', desc: 'Telunjuk ☝️ arahkan kursor. Cubit (Pinch) 🤏 untuk KLIK.' },
-                                    { icon: Hand, title: 'Grab Scroll', desc: 'Kepalkan tangan (Grab) ✊ untuk menggulir ke bawah perlahan. Buka tangan untuk berhenti.' },
-                                    { icon: Sparkles, title: 'Audio & Search', desc: '👍 Play/Stop Audio Full • ✌️ Voice Search' },
+                                {([
+                                    { icon: MousePointer2, title: 'Tunjuk & klik', desc: 'Telunjuk ☝️ menggerakkan kursor. Cubit 🤏 (ibu jari bertemu telunjuk) untuk mengklik.' },
+                                    { icon: ArrowUpDown, title: 'Kepal & geser', desc: 'Kepalkan tangan ✊ lalu gerakkan naik atau turun untuk menggulir, seperti menggeser layar sentuh.' },
+                                    { icon: Sparkles, title: 'Audio & pencarian', desc: '👍 Putar/jeda murattal satu surat • ✌️ Pencarian suara' },
                                 ]).map(({ icon: Icon, title, desc }) => (
                                     <div key={title} className="flex items-start gap-3 p-3 rounded-xl border border-border/30 bg-card">
                                         <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0">
@@ -175,48 +157,26 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                     {step === 1 && (
                         <div className="space-y-3 animate-in fade-in slide-in-from-right-4 duration-300">
                             <div className="space-y-2.5">
-                                {(isMobileDevice ? [
+                                {([
                                     {
                                         num: 1,
                                         icon: Camera,
                                         title: 'Izinkan Akses Kamera',
-                                        desc: 'Smart Mode membutuhkan kamera depan untuk mendeteksi wajah Anda.',
-                                        color: 'text-blue-500 bg-blue-500/10',
-                                    },
-                                    {
-                                        num: 2,
-                                        icon: ScanFace,
-                                        title: 'Posisikan Wajah',
-                                        desc: 'Hadapkan wajah ke kamera dengan jarak ±50 cm. Pastikan pencahayaan cukup.',
-                                        color: 'text-violet-500 bg-violet-500/10',
-                                    },
-                                    {
-                                        num: 3,
-                                        icon: ArrowUpDown,
-                                        title: 'Gerakkan Kepala',
-                                        desc: 'Tundukkan kepala ke bawah untuk scroll turun, tengadah ke atas untuk scroll naik.',
-                                        color: 'text-emerald-500 bg-emerald-500/10',
-                                    },
-                                ] : [
-                                    {
-                                        num: 1,
-                                        icon: Camera,
-                                        title: 'Izinkan Akses Kamera',
-                                        desc: 'Smart Mode membutuhkan kamera untuk mendeteksi tangan Anda.',
+                                        desc: 'Smart Mode memakai kamera untuk melihat tangan Anda. Gambar kamera diproses di perangkat ini saja.',
                                         color: 'text-blue-500 bg-blue-500/10',
                                     },
                                     {
                                         num: 2,
                                         icon: MousePointer2,
-                                        title: 'Pointer, Click & Scroll',
-                                        desc: '☝️ Arahkan pointer. 🤏 Cubit untuk KLIK/BUKA MENU. ✊ Kepalkan tangan untuk menggulir ke bawah.',
+                                        title: 'Tunjuk, cubit, kepal & geser',
+                                        desc: '☝️ Arahkan kursor. 🤏 Cubit untuk klik atau membuka menu ayat. ✊ Kepal lalu geser naik/turun untuk menggulir; buka tangan untuk melepas.',
                                         color: 'text-violet-500 bg-violet-500/10',
                                     },
                                     {
                                         num: 3,
                                         icon: Hand,
-                                        title: 'Audio & Search Controls',
-                                        desc: '👍 Play/Stop Audio Full Surah. ✌️ Buka Voice Search.',
+                                        title: 'Audio & pencarian',
+                                        desc: '👍 Putar/jeda murattal satu surat. ✌️ Buka pencarian suara.',
                                         color: 'text-emerald-500 bg-emerald-500/10',
                                     },
                                 ]).map(({ num, icon: Icon, title, desc, color }) => (
@@ -241,7 +201,7 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                                 <div>
                                     <p className="text-xs font-medium text-amber-500">Tips</p>
                                     <p className="text-[11px] text-muted-foreground leading-snug">
-                                        Gunakan di tempat yang cukup terang. Smart Mode bekerja lebih baik saat wajah terlihat jelas di kamera.
+                                        Duduk sekitar 50–80 cm dari kamera dengan cahaya cukup. Gerakkan tangan di tengah layar kamera: tidak perlu sampai ke tepinya untuk menjangkau seluruh halaman.
                                     </p>
                                 </div>
                             </div>
@@ -282,7 +242,7 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                                                 ? 'Kamera siap digunakan untuk Smart Mode.'
                                                 : cameraStatus === 'denied'
                                                     ? 'Buka pengaturan browser untuk mengizinkan kamera.'
-                                                    : 'Smart Mode membutuhkan kamera depan untuk face tracking.'}
+                                                    : 'Smart Mode membutuhkan kamera untuk melihat gerakan tangan Anda.'}
                                         </p>
                                     </div>
                                 </div>
@@ -364,7 +324,7 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                                         ? 'bg-violet-500 w-5'
                                         : 'bg-muted-foreground/30 hover:bg-muted-foreground/50'
                                         }`}
-                                    aria-label={`Step ${i + 1}`}
+                                    aria-label={`Langkah ${i + 1}`}
                                 />
                             ))}
                         </div>

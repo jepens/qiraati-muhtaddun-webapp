@@ -1,4 +1,4 @@
-// Pemuat MediaPipe Tasks Vision untuk Smart Mode.
+// Pemuat MediaPipe Tasks Vision untuk Smart Mode (gestur tangan).
 //
 // WASM dan model disajikan dari situs ini sendiri (bukan jsDelivr/Google): versinya selalu sama
 // dengan paket npm yang terpasang, tidak ada permintaan ke pihak ketiga, dan service worker
@@ -6,7 +6,6 @@
 // - WASM: disalin dari node_modules saat build ke /mediapipe/<versi>/wasm (plugin di vite.config.ts).
 // - Model: public/mediapipe/models, salinan resmi dari storage.googleapis.com/mediapipe-models
 //   (Apache-2.0, lihat NOTICE.txt di folder itu):
-//     face_landmarker/float16/1     3.758.596 B  sha256 64184e22…0bc9ff
 //     gesture_recognizer/float16/1  8.373.440 B  sha256 97952348…2b0482
 //
 // Versi dipaku 0.10.35: versi 1.x mengirim statistik pemakaian ke Google tiap 60 detik.
@@ -16,7 +15,6 @@ declare const __MEDIAPIPE_VERSION__: string;
 export const MEDIAPIPE_VERSION = __MEDIAPIPE_VERSION__;
 export const MEDIAPIPE_WASM_PATH = `/mediapipe/${MEDIAPIPE_VERSION}/wasm`;
 export const MEDIAPIPE_MODELS = {
-  face: '/mediapipe/models/face_landmarker-v1.task',
   gesture: '/mediapipe/models/gesture_recognizer-v1.task',
 } as const;
 
@@ -25,7 +23,7 @@ type WasmFileset = Awaited<ReturnType<TasksVision['FilesetResolver']['forVisionT
 
 let visionPromise: Promise<{ mp: TasksVision; fileset: WasmFileset }> | null = null;
 
-/** Modul dan WASM dimuat sekali per halaman, dipakai bersama mode wajah dan tangan. */
+/** Modul dan WASM dimuat sekali per halaman. */
 export function loadVision(): Promise<{ mp: TasksVision; fileset: WasmFileset }> {
   if (!visionPromise) {
     const loading = (async () => {
@@ -90,11 +88,3 @@ export function openFrontCamera(video: MediaTrackConstraints): Promise<MediaStre
   return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', ...video }, audio: false });
 }
 
-/** Angka debug Smart Mode hanya tampil bila diminta: ?smartdebug=1 atau localStorage smartmode-debug=1. */
-export function isSmartModeDebug(): boolean {
-  try {
-    return new URLSearchParams(window.location.search).has('smartdebug') || localStorage.getItem('smartmode-debug') === '1';
-  } catch {
-    return false;
-  }
-}
