@@ -126,12 +126,12 @@ export function MemorizePanel({ settings, onChange, ayatCount, onStart }: Memori
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button className="h-10" onClick={onStart}>
+        <Button className="h-auto min-h-10 whitespace-normal" onClick={onStart}>
           <Play aria-hidden="true" />
           {range ? `Mulai hafalan ayat ${range.from}–${range.to}` : 'Mulai hafalan dari ayat 1'}
         </Button>
         {isMemorizing(settings) && (
-          <Button variant="outline" className="h-10" onClick={() => onChange(DEFAULT_MEMORIZE)}>
+          <Button variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={() => onChange(DEFAULT_MEMORIZE)}>
             <RotateCcw aria-hidden="true" />
             Kembali ke normal
           </Button>

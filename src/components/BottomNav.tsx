@@ -16,7 +16,7 @@ const itemClass = (active: boolean) =>
 const ItemIcon = ({ icon: Icon, active }: { icon: LucideIcon; active: boolean }) => (
   <span
     className={cn(
-      'flex h-7 w-14 items-center justify-center rounded-full transition-colors',
+      'flex h-7 w-14 max-w-full items-center justify-center rounded-full transition-colors',
       active && 'bg-primary/15'
     )}
   >
@@ -48,7 +48,7 @@ export const BottomNav = () => {
               <li key={item.path}>
                 <Link to={item.path} aria-current={active ? 'page' : undefined} className={itemClass(active)}>
                   <ItemIcon icon={item.icon} active={active} />
-                  <span>{item.shortName ?? item.name}</span>
+                  <span className="max-w-full truncate px-1">{item.shortName ?? item.name}</span>
                 </Link>
               </li>
             );
@@ -62,7 +62,7 @@ export const BottomNav = () => {
               className={itemClass(moreActive)}
             >
               <ItemIcon icon={Menu} active={moreActive} />
-              <span>Lainnya</span>
+              <span className="max-w-full truncate px-1">Lainnya</span>
             </button>
           </li>
         </ul>
