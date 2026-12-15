@@ -14,6 +14,13 @@ export default [
     },
   },
   {
+    // Kode service worker yang dimuat Workbox lewat importScripts (pengingat membaca).
+    files: ["public/push-sw.js"],
+    languageOptions: {
+      globals: globals.serviceworker,
+    },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
       ecmaVersion: 2020,
