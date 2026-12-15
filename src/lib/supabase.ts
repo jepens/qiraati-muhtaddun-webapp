@@ -1,8 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { captureLinkError } from './identityLink';
+import { browserSupabaseKey } from './supabaseKey';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Kunci publishable; kunci anon lama hanya cadangan selama peralihan (lihat supabaseKey.ts).
+const supabaseKey = browserSupabaseKey({
+  VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  VITE_SUPABASE_ANON_KEY: import.meta.env.VITE_SUPABASE_ANON_KEY,
+});
 
 if (!supabaseUrl || !supabaseKey) {
   throw new Error('Missing Supabase environment variables');

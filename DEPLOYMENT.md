@@ -67,7 +67,7 @@ nano .env
 ```env
 # Supabase Configuration (WAJIB)
 VITE_SUPABASE_URL=https://your-project-id.supabase.co
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key_here
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key_here
 
 # Port configuration
 PORT=80

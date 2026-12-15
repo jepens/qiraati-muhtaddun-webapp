@@ -17,7 +17,7 @@ doa, jadwal sholat, galeri, dan game hafalan.
 ## Pengembangan lokal
 
 ```bash
-cp env.template .env        # isi VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY
+cp env.template .env        # isi VITE_SUPABASE_URL & VITE_SUPABASE_PUBLISHABLE_KEY
 npm ci
 npm run dev                 # Vite dev server di http://localhost:8080
 ```
@@ -26,8 +26,11 @@ Skrip lain: `npm run build` (build produksi), `npm run preview`, `npm run lint`,
 
 ## Deploy ke VPS (Docker Compose)
 
-Set `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` (build args), lalu deploy. Stack ini **tidak**
-mem-publish port 80/443 — reverse-proxy platform yang menangani ingress + HTTPS.
+Set `VITE_SUPABASE_URL` & `VITE_SUPABASE_PUBLISHABLE_KEY` (build args), lalu deploy. Kuncinya
+adalah kunci **publishable** (`sb_publishable_...`, Supabase → Settings → API Keys); build menolak
+kunci secret atau `service_role`. `VITE_SUPABASE_ANON_KEY` (kunci anon lama) hanya cadangan selama
+peralihan. Stack ini **tidak** mem-publish port 80/443 — reverse-proxy platform yang menangani
+ingress + HTTPS.
 
 **EasyPanel (yang dipakai proyek ini):**
 1. Buat service **Compose** dari repo ini (branch `main`, file `docker-compose.yml`), isi env Supabase.

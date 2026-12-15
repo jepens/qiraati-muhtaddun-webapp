@@ -47,8 +47,8 @@ jobs:
 
       - name: Build
         env:
-          # Placeholder values — the anon key is public by design; real values are
+          # Placeholder values — the publishable key is public by design; real values are
           # injected at deploy time via docker build args.
           VITE_SUPABASE_URL: https://placeholder.supabase.co
-          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
         run: npm run build
