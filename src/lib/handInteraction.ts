@@ -1,6 +1,6 @@
 // Logika Smart Mode tangan, terpisah dari kamera dan React supaya bisa diuji: tiap frame
 // berisi landmark tangan dan gestur dari GestureRecognizer; keluarannya pointer, pinch (klik),
-// gulir dengan kepalan, dan perintah (jempol, victory).
+// gulir dengan kepalan, dan perintah jempol.
 //
 // Indeks landmark tangan MediaPipe: 0 pergelangan, 4 ujung ibu jari, 5/9/13/17 pangkal jari
 // telunjuk/tengah/manis/kelingking, 8 ujung telunjuk.
@@ -28,13 +28,15 @@ export interface HandFrame {
   aspect: number;
 }
 
-export type HandCommand = 'Thumb_Up' | 'Victory';
+export type HandCommand = 'Thumb_Up';
 
 export interface HandOutput {
   /** Pointer sebagai bagian dari layar (0–1), seperti cermin. Null bila tangan tidak terlihat. */
   pointer: Point2 | null;
   /** 0 = jari terbuka, 1 = mencubit. Untuk cincin di sekitar kursor. */
   pinchStrength: number;
+  /** Rasio cubit mentah (lihat pinchRatio), untuk penyetelan dengan ?smartdebug=1. Null tanpa tangan. */
+  pinchRatio: number | null;
   pinching: boolean;
   /** Pinch baru dimulai: klik di sini (posisi pointer sebelum jari menutup). */
   click: Point2 | null;
@@ -51,10 +53,20 @@ export const HAND_CONFIG = {
   /** Area kamera yang dipetakan ke seluruh layar: tangan tidak perlu sampai ke tepi gambar. */
   ZONE: { left: 0.15, right: 0.85, top: 0.1, bottom: 0.7 },
   POINTER_FILTER: { minCutoff: 1, beta: 5 },
-  /** Jarak ujung ibu jari–telunjuk dibagi panjang telapak (pergelangan → pangkal jari tengah). */
-  PINCH_ENTER: 0.3,
-  PINCH_EXIT: 0.45,
-  PINCH_OPEN: 0.9,
+  /**
+   * Jarak ujung ibu jari–telunjuk dibagi panjang telapak (pergelangan → pangkal jari tengah).
+   * Estimasi 3D MediaPipe jarang turun di bawah ~0,3 walau jari sudah bersentuhan, jadi klik
+   * dimulai di 0,42 dan dilepas di atas 0,55 (dulu 0,3/0,45: terlalu sulit, dilaporkan pemilik).
+   */
+  PINCH_ENTER: 0.42,
+  PINCH_EXIT: 0.55,
+  PINCH_OPEN: 1.0,
+  /**
+   * Telunjuk terlipat ke telapak bila ujungnya sedekat ini ke pangkalnya (÷ panjang telapak).
+   * Membedakan kepalan sungguhan dari cubit yang jari-jari lainnya ikut menekuk: model gestur
+   * sering melabeli cubit seperti itu "Closed_Fist".
+   */
+  INDEX_CURLED_BELOW: 0.45,
   /** Pinch harus bertahan sebentar sebelum dianggap klik (menyaring frame yang salah baca). */
   PINCH_CONFIRM_MS: 50,
   /** Mulai kekuatan pinch ini, pointer berhenti mengikuti ujung telunjuk yang ikut bergerak. */
@@ -71,7 +83,6 @@ export const HAND_CONFIG = {
   INERTIA_MIN_SPEED: 0.05,
   COMMANDS: {
     Thumb_Up: { score: 0.65, holdMs: 250 },
-    Victory: { score: 0.8, holdMs: 300 },
   } as Record<HandCommand, { score: number; holdMs: number }>,
   COMMAND_COOLDOWN_MS: 1200,
   DISPLAY_MIN_SCORE: 0.6,
@@ -91,6 +102,17 @@ export function pinchRatio(frame: HandFrame): number {
   return d(l[4], l[8]) / Math.max(d(l[0], l[9]), 1e-6);
 }
 
+/** Ujung telunjuk ke pangkalnya, relatif terhadap panjang telapak: kecil = telunjuk terlipat. */
+export function indexReach(frame: HandFrame): number {
+  const world = frame.worldLandmarks;
+  if (world && world.length >= 21) {
+    return dist3(world[8], world[5]) / Math.max(dist3(world[0], world[9]), 1e-6);
+  }
+  const l = frame.landmarks;
+  const d = (a: Point2, b: Point2) => Math.hypot((a.x - b.x) * frame.aspect, a.y - b.y);
+  return d(l[8], l[5]) / Math.max(d(l[0], l[9]), 1e-6);
+}
+
 /** Ujung telunjuk, dicerminkan dan dipetakan dari area nyaman ke layar (0–1). */
 export function pointerFromLandmarks(landmarks: readonly Point2[]): Point2 {
   const { left, right, top, bottom } = HAND_CONFIG.ZONE;
@@ -107,6 +129,7 @@ const palmY = (landmarks: readonly Point2[]) =>
 const EMPTY: Omit<HandOutput, 'gesture'> = {
   pointer: null,
   pinchStrength: 0,
+  pinchRatio: null,
   pinching: false,
   click: null,
   grabbing: false,
@@ -179,7 +202,11 @@ export class HandInteraction {
     }
 
     const out: HandOutput = { ...EMPTY, gesture: 'None' };
-    const fist = frame.gesture === 'Closed_Fist' && frame.gestureScore >= HAND_CONFIG.GRAB_MIN_SCORE;
+    // Kepalan sungguhan: label model DAN telunjuk terlipat (bukan cubit dengan jari lain menekuk).
+    const fist =
+      frame.gesture === 'Closed_Fist' &&
+      frame.gestureScore >= HAND_CONFIG.GRAB_MIN_SCORE &&
+      indexReach(frame) < HAND_CONFIG.INDEX_CURLED_BELOW;
 
     // ── Pointer ──
     const raw = pointerFromLandmarks(frame.landmarks);
@@ -187,6 +214,7 @@ export class HandInteraction {
 
     // ── Pinch (tidak saat mengepal: ibu jari di samping telunjuk bukan cubitan) ──
     const ratio = pinchRatio(frame);
+    out.pinchRatio = ratio;
     const { PINCH_OPEN, PINCH_ENTER, PINCH_EXIT } = HAND_CONFIG;
     out.pinchStrength = this.grabbing || fist ? 0 : clamp01((PINCH_OPEN - ratio) / (PINCH_OPEN - PINCH_ENTER));
 
@@ -254,7 +282,9 @@ export class HandInteraction {
     out.grabbing = this.grabbing;
 
     // ── Perintah: sekali per gestur ditahan ──
-    const gesture = frame.gestureScore >= HAND_CONFIG.DISPLAY_MIN_SCORE ? frame.gesture : 'None';
+    // Cubit yang dilabeli kepalan oleh model ditampilkan sebagai tunjuk, bukan kepalan.
+    const label = frame.gesture === 'Closed_Fist' && !fist ? 'None' : frame.gesture;
+    const gesture = frame.gestureScore >= HAND_CONFIG.DISPLAY_MIN_SCORE ? label : 'None';
     if (gesture !== this.heldGesture) {
       this.heldGesture = gesture;
       this.heldSince = time;

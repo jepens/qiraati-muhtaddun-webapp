@@ -1,5 +1,8 @@
 import React from 'react';
 import { Loader2, X, ChevronDown, AlertTriangle, Hand } from 'lucide-react';
+import { HAND_CONFIG } from '@/lib/handInteraction';
+import { isSmartModeDebug } from '@/lib/mediapipe';
+import { useStoreValue, type ValueStore } from '@/lib/valueStore';
 
 interface SmartReaderOverlayProps {
     videoRef: React.RefObject<HTMLVideoElement>;
@@ -11,6 +14,8 @@ interface SmartReaderOverlayProps {
     isHandDetected: boolean;
     isPinching: boolean;
     isGrabbing: boolean;
+    /** Raw pinch ratio, shown only with ?smartdebug=1 to tune the pinch threshold. */
+    pinchRatioStore?: ValueStore<number | null>;
     onClose: () => void;
 }
 
@@ -19,11 +24,20 @@ const GESTURE_LABEL: Record<string, string> = {
     Open_Palm: '✋ Tangan terbuka',
     Closed_Fist: '✊ Geser untuk gulir',
     Thumb_Up: '👍 Putar/jeda murattal',
-    Victory: '✌️ Pencarian suara',
     Pointing_Up: '☝️ Menunjuk',
 };
 
-const HINT = '☝️ Tunjuk • 🤏 Cubit = klik • ✊ Kepal & geser = gulir';
+const HINT = '☝️ Tunjuk • 🤏 Cubit = klik • ✊ Kepal & geser = gulir • 👍 Murattal';
+
+/** Live pinch ratio for tuning: the click starts below PINCH_ENTER. */
+const PinchDebug: React.FC<{ store: ValueStore<number | null> }> = ({ store }) => {
+    const ratio = useStoreValue(store);
+    return (
+        <p className="font-mono text-[10px] text-muted-foreground text-center">
+            {`cubit ${ratio === null ? '–' : ratio.toFixed(2)} (klik < ${HAND_CONFIG.PINCH_ENTER}, lepas > ${HAND_CONFIG.PINCH_EXIT})`}
+        </p>
+    );
+};
 
 /**
  * SmartReaderOverlay — floating mini panel (bottom-right) for hand-gesture Smart Mode:
@@ -38,9 +52,11 @@ const SmartReaderOverlay: React.FC<SmartReaderOverlayProps> = ({
     isHandDetected,
     isPinching,
     isGrabbing,
+    pinchRatioStore,
     onClose,
 }) => {
     const [isExpanded, setIsExpanded] = React.useState(false);
+    const [showDebug] = React.useState(isSmartModeDebug);
 
     // A problem (camera refused, model not loaded) must be seen: open the panel to show it.
     React.useEffect(() => {
@@ -141,6 +157,7 @@ const SmartReaderOverlay: React.FC<SmartReaderOverlayProps> = ({
                     <p className="text-[10px] text-muted-foreground leading-snug text-center">
                         {error ? 'Smart Mode tidak bisa berjalan' : !isReady ? 'Memuat model gestur tangan...' : HINT}
                     </p>
+                    {showDebug && pinchRatioStore && <PinchDebug store={pinchRatioStore} />}
 
                     <div className="flex items-center justify-between mt-1.5 pt-1.5 border-t border-border/20">
                         <button

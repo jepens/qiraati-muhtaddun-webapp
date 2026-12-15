@@ -42,7 +42,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import SmartReaderOverlay from '@/components/SmartReaderOverlay';
 import { HandPointer } from '@/components/HandPointer';
 import SmartModeOnboarding from '@/components/SmartModeOnboarding';
-import SearchWidget, { type SearchWidgetHandle } from '@/components/SearchWidget';
+import SearchWidget from '@/components/SearchWidget';
 import { useSmartReader } from '@/providers/SmartReaderHooks';
 import SurahSidebar from '@/components/SurahSidebar';
 import { AyatCard } from '@/components/quran/AyatCard';
@@ -158,7 +158,6 @@ const SurahDetail: React.FC = () => {
   const [tafsirModalAyat, setTafsirModalAyat] = useState<number | null>(null);
   const [smartOnboardingOpen, setSmartOnboardingOpen] = useState(false);
   const isMobile = useIsMobile();
-  const searchWidgetRef = useRef<SearchWidgetHandle>(null);
 
   // Qari map for display
   const qariMap = useMemo(() => {
@@ -489,25 +488,13 @@ const SurahDetail: React.FC = () => {
     restoreAnchor(anchor, isSmartMode);
   }, [isSmartMode, restoreAnchor]);
 
-  // Ref to always hold the latest playFullSurah — same pattern as searchWidgetRef for Victory
+  // Ref to always hold the latest playFullSurah (the gesture callback is created once).
   const playFullSurahRef = useRef(playFullSurah);
   useEffect(() => { playFullSurahRef.current = playFullSurah; }, [playFullSurah]);
 
   const handleCommand = useCallback((command: HandCommand) => {
-    switch (command) {
-      case 'Victory':
-        // Toggle search drawer — open with mic if closed, close if open
-        if (searchWidgetRef.current?.isOpen) {
-          searchWidgetRef.current.close();
-        } else {
-          searchWidgetRef.current?.openWithMic();
-        }
-        break;
-      case 'Thumb_Up':
-        // Toggle play full surah audio — call via ref (same pattern as Victory)
-        playFullSurahRef.current();
-        break;
-    }
+    // Thumbs-up: play or pause the whole surah.
+    if (command === 'Thumb_Up') playFullSurahRef.current();
   }, []);
 
   const {
@@ -516,6 +503,7 @@ const SurahDetail: React.FC = () => {
     isReady: isHandReady,
     error: handError,
     pointerStore: handPointerStore,
+    pinchRatioStore,
     gesture: currentGesture,
     isPinching,
     isGrabbing,
@@ -1001,6 +989,7 @@ const SurahDetail: React.FC = () => {
           isHandDetected={isHandDetected}
           isPinching={isPinching}
           isGrabbing={isGrabbing}
+          pinchRatioStore={pinchRatioStore}
           onClose={() => switchSmartMode(false)}
         />
       )}
@@ -1084,7 +1073,6 @@ const SurahDetail: React.FC = () => {
       {/* ── Search Widget (FAB + Drawer) ── */}
       {/* In hand mode: FAB hidden but widget controllable via gestures */}
       <SearchWidget
-        ref={searchWidgetRef}
         hideFab={isSmartMode}
         allSurahs={allSurahs}
         surahData={surahData}

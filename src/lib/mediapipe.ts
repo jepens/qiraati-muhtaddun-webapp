@@ -88,3 +88,11 @@ export function openFrontCamera(video: MediaTrackConstraints): Promise<MediaStre
   return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', ...video }, audio: false });
 }
 
+/** Angka penyetelan Smart Mode (rasio cubit) hanya tampil bila diminta: ?smartdebug=1. */
+export function isSmartModeDebug(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).has('smartdebug') || localStorage.getItem('smartmode-debug') === '1';
+  } catch {
+    return false;
+  }
+}
