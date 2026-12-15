@@ -121,6 +121,8 @@ export default defineConfig(({ mode }) => {
         ]
       },
       workbox: {
+        // Pengingat membaca: penangan push dan klik notifikasi (public/push-sw.js).
+        importScripts: ['push-sw.js'],
         // Precache only the lightweight app shell (html, css, icons). JS route chunks
         // and fonts are runtime-cached on first use, so the browser fetches only the
         // chunks/font-weights it actually needs instead of all of them up front.
