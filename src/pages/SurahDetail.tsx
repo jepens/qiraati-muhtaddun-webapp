@@ -46,6 +46,7 @@ import SearchWidget from '@/components/SearchWidget';
 import { useSmartReader } from '@/providers/SmartReaderHooks';
 import SurahSidebar from '@/components/SurahSidebar';
 import { AyatCard } from '@/components/quran/AyatCard';
+import { juzStartingAt, surahJuzRange } from '@/utils/quranMeta';
 import type { AyatText } from '@/components/quran/AyatCard';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -664,6 +665,11 @@ const SurahDetail: React.FC = () => {
                       </h1>
                       <p className="text-sm text-muted-foreground">
                         {surahData.tempatTurun} • {surahData.jumlahAyat} Ayat
+                        {(() => {
+                          const range = surahJuzRange(surahData.nomor);
+                          if (!range) return null;
+                          return ` • Juz ${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}`;
+                        })()}
                       </p>
                     </div>
                   </div>
@@ -822,25 +828,38 @@ const SurahDetail: React.FC = () => {
                   <span className="font-arabic text-lg text-primary">{surahData.nama}</span>
                 </div>
               )}
-              {surahData.ayat.map((ayat) => (
-                <AyatCard
-                  key={ayat.nomorAyat}
-                  ayat={ayat}
-                  surahNumber={surahData.nomor}
-                  isPlaying={playingAyat === ayat.nomorAyat}
-                  isBookmarked={isBookmarked(surahData.nomor, ayat.nomorAyat)}
-                  isHighlighted={highlightedAyat === ayat.nomorAyat}
-                  fontSize={fontSize}
-                  centered={isSmartMode}
-                  showTransliteration={showTransliteration}
-                  showTranslation={showTranslation}
-                  onPlay={playAyat}
-                  onToggleBookmark={handleToggleBookmark}
-                  onTafsir={openTafsir}
-                  onCopy={copyAyat}
-                  onShare={shareAyat}
-                />
-              ))}
+              {surahData.ayat.map((ayat) => {
+                const juz = juzStartingAt(surahData.nomor, ayat.nomorAyat);
+                return (
+                  <React.Fragment key={ayat.nomorAyat}>
+                    {juz !== null && (
+                      <div role="separator" aria-label={`Awal juz ${juz}`} className="flex items-center gap-3 py-1 text-primary">
+                        <span className="h-px flex-1 bg-primary/30" aria-hidden="true" />
+                        <span className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-sm font-semibold">
+                          Juz {juz}
+                        </span>
+                        <span className="h-px flex-1 bg-primary/30" aria-hidden="true" />
+                      </div>
+                    )}
+                    <AyatCard
+                      ayat={ayat}
+                      surahNumber={surahData.nomor}
+                      isPlaying={playingAyat === ayat.nomorAyat}
+                      isBookmarked={isBookmarked(surahData.nomor, ayat.nomorAyat)}
+                      isHighlighted={highlightedAyat === ayat.nomorAyat}
+                      fontSize={fontSize}
+                      centered={isSmartMode}
+                      showTransliteration={showTransliteration}
+                      showTranslation={showTranslation}
+                      onPlay={playAyat}
+                      onToggleBookmark={handleToggleBookmark}
+                      onTafsir={openTafsir}
+                      onCopy={copyAyat}
+                      onShare={shareAyat}
+                    />
+                  </React.Fragment>
+                );
+              })}
             </div>
 
             {/* ── Next/Prev Navigation ── */}
