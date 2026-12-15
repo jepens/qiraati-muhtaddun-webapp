@@ -16,6 +16,7 @@ import ErrorBoundary from '@/components/ErrorBoundary';
 const Homepage = React.lazy(() => import('@/pages/Homepage'));
 const Qiraati = React.lazy(() => import('@/pages/Qiraati'));
 const SurahDetail = React.lazy(() => import('@/pages/SurahDetail'));
+const ContinueReading = React.lazy(() => import('@/pages/ContinueReading'));
 const JadwalSholat = React.lazy(() => import('@/pages/JadwalSholat'));
 const Kegiatan = React.lazy(() => import('@/pages/Kegiatan'));
 const Galeri = React.lazy(() => import('@/pages/Galeri'));
@@ -60,6 +61,7 @@ function App() {
                     <Route path="/" element={<Homepage />} />
                     <Route path="/qiraati" element={<Qiraati />} />
                     <Route path="/qiraati/surat/:id" element={<SurahDetail />} />
+                    <Route path="/qiraati/lanjutkan" element={<ContinueReading />} />
                     <Route path="/game" element={<GameLayout />}>
                       <Route index element={<GameHub />} />
                       <Route path="tebak-ayat" element={<TebakAyat />} />

@@ -13,6 +13,7 @@ import { useFuseSearch } from '@/hooks/useFuseSearch';
 import { parseVoiceCommand, removePrefixes } from '@/utils/voiceCommandUtils';
 import ReadingProgressWidget from '@/components/ReadingProgressWidget';
 import { SimpleHome, ViewModeToggle } from '@/components/quran/SimpleHome';
+import { ReadingReminderCard } from '@/components/quran/ReadingReminderCard';
 import { loadSimpleMode, saveSimpleMode } from '@/lib/readerSettings';
 import type { Surat } from '@/types/quran';
 import {
@@ -269,6 +270,7 @@ const Qiraati: React.FC = () => {
           <h1 className="text-center text-3xl font-bold text-foreground">Al-Qur'an</h1>
           <ViewModeToggle simple={simpleMode} onChange={setSimpleMode} />
           <SimpleHome surahs={allSurahs} />
+          <ReadingReminderCard large />
         </div>
       </div>
     );
@@ -339,6 +341,9 @@ const Qiraati: React.FC = () => {
       <div className="container mx-auto px-4 pb-12">
         {/* ── Progress Baca Widget (login-only) ── */}
         <ReadingProgressWidget />
+
+        {/* ── Pengingat membaca (Web Push) ── */}
+        <ReadingReminderCard className="mb-8" />
 
         {/* ── Random Ayat Widget ── */}
         {!randomLoading && randomAyat && (

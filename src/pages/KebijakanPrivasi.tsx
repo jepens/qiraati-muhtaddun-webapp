@@ -38,6 +38,12 @@ export default function KebijakanPrivasi() {
             misalnya <code>?m=nama-masjid</code>).
           </li>
           <li>
+            <strong className="text-foreground">Pengingat membaca</strong> (bila Anda menyalakannya di halaman
+            Al-Qur&apos;an): alamat langganan notifikasi dari browser Anda beserta kunci enkripsinya, jam pengingat, zona
+            waktu, dan jenis pengingat yang dipilih. Data ini tidak terhubung ke akun dan tidak memuat nama atau email.
+            Data dihapus saat Anda mematikan pengingat, atau dengan sendirinya bila browser berhenti berlangganan.
+          </li>
+          <li>
             <strong className="text-foreground">Data teknis</strong>: alamat IP dan jenis browser tercatat di log server
             dan penyedia layanan kami untuk keamanan dan pemecahan masalah, tidak untuk membuat profil Anda.
           </li>
@@ -105,6 +111,11 @@ export default function KebijakanPrivasi() {
         <LegalList>
           <li><strong className="text-foreground">Supabase</strong>: basis data, sistem login, dan penyimpanan file.</li>
           <li><strong className="text-foreground">Google</strong>: login dengan Google, huruf (Google Fonts), peta di halaman Tentang Kami (Google Maps), dan pengenalan suara di Chrome.</li>
+          <li>
+            <strong className="text-foreground">Layanan notifikasi browser</strong> (Google untuk Chrome dan Android,
+            Mozilla untuk Firefox, Apple untuk Safari, Microsoft untuk Edge): meneruskan pengingat membaca ke perangkat
+            Anda. Isi pengingat dienkripsi sehingga tidak dapat dibaca layanan tersebut.
+          </li>
           <li><strong className="text-foreground">equran.id</strong>: teks dan audio Al-Qur&apos;an, doa, dan jadwal sholat. Permintaan diteruskan lewat server kami, sehingga equran.id tidak menerima data akun Anda.</li>
           <li><strong className="text-foreground">Penyedia server (VPS)</strong> tempat situs ini berjalan.</li>
         </LegalList>
