@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { SmartReaderContext, type GestureType } from './SmartReaderContextDefinition';
+import { SmartReaderContext } from './SmartReaderContextDefinition';
 
 export const SmartReaderProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [isSmartMode, setIsSmartMode] = useState(false);
-    const [gestureType, setGestureType] = useState<GestureType>('head');
 
     return (
-        <SmartReaderContext.Provider value={{ isSmartMode, setIsSmartMode, gestureType, setGestureType }}>
+        <SmartReaderContext.Provider value={{ isSmartMode, setIsSmartMode }}>
             {children}
         </SmartReaderContext.Provider>
     );

@@ -51,7 +51,7 @@ export default function KebijakanPrivasi() {
       <LegalSection title="2. Yang tidak kami kumpulkan">
         <LegalList>
           <li>
-            <strong className="text-foreground">Kamera (Smart Mode)</strong>: gerakan kepala dan tangan diproses di
+            <strong className="text-foreground">Kamera (Smart Mode)</strong>: gerakan tangan diproses di
             perangkat Anda. Gambar kamera tidak dikirim dan tidak disimpan. Model pengenal gerakan diunduh dari situs ini
             dan disimpan di perangkat Anda; tidak ada data Smart Mode yang dikirim ke pihak lain.
           </li>

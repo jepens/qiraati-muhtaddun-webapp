@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-// Nilai yang berubah tiap frame kamera (posisi kepala, pointer tangan). Disimpan di luar state
+// Nilai yang berubah tiap frame kamera (mis. pointer tangan). Disimpan di luar state
 // React supaya hanya komponen kecil yang membacanya yang dirender ulang, bukan seluruh halaman.
 
 export interface ValueStore<T> {

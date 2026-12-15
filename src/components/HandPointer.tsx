@@ -23,7 +23,6 @@ interface HandPointerProps {
     onAyatBookmark?: (ayatNumber: number) => void;
     onAyatTafsir?: (ayatNumber: number) => void;
     onAyatCopy?: (ayatNumber: number) => void;
-    scrollVelocity?: number;
 }
 
 type PointerState = 'idle' | 'hovering' | 'clicked';
@@ -100,7 +99,6 @@ export const HandPointer = ({
     onAyatBookmark,
     onAyatTafsir,
     onAyatCopy,
-    scrollVelocity = 0,
 }: HandPointerProps) => {
     const pointer = useStoreValue(pointerStore);
     const [state, setState] = useState<PointerState>('idle');
@@ -405,6 +403,29 @@ export const HandPointer = ({
                     }}
                 />
 
+                {/* Pinch progress: the ring closes as thumb and index come together (a click at full). */}
+                {!isPinching && !isGrabbing && pointer.pinch > 0.15 && (
+                    <svg
+                        width={34}
+                        height={34}
+                        viewBox="0 0 34 34"
+                        aria-hidden="true"
+                        style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%) rotate(-90deg)', pointerEvents: 'none' }}
+                    >
+                        <circle cx={17} cy={17} r={14} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={3} />
+                        <circle
+                            cx={17}
+                            cy={17}
+                            r={14}
+                            fill="none"
+                            stroke="#22c55e"
+                            strokeWidth={3}
+                            strokeLinecap="round"
+                            strokeDasharray={`${(2 * Math.PI * 14 * pointer.pinch).toFixed(1)} ${(2 * Math.PI * 14).toFixed(1)}`}
+                        />
+                    </svg>
+                )}
+
                 {/* Pinch indicator ring */}
                 {isPinching && state !== 'clicked' && (
                     <div
@@ -456,16 +477,16 @@ export const HandPointer = ({
                     </div>
                 )}
 
-                {/* Scroll speed indicator (subtle size pulse) */}
-                {isGrabbing && Math.abs(scrollVelocity) > 1 && (
+                {/* Grabbing: a pulsing ring while the fist drags the page */}
+                {isGrabbing && (
                     <div
                         style={{
                             position: 'absolute',
                             top: '50%',
                             left: '50%',
                             transform: 'translate(-50%, -50%)',
-                            width: 24 + Math.min(Math.abs(scrollVelocity), 15),
-                            height: 24 + Math.min(Math.abs(scrollVelocity), 15),
+                            width: 34,
+                            height: 34,
                             borderRadius: '50%',
                             border: '2px solid rgba(251, 191, 36, 0.4)',
                             animation: 'pulse-ring 1.5s ease-in-out infinite',
@@ -501,7 +522,7 @@ export const HandPointer = ({
                     >
                         <PopoverButton
                             Icon={Play}
-                            label="Play"
+                            label="Putar"
                             color="#22c55e"
                             onClick={() => {
                                 onAyatPlay?.(popoverTarget.ayatNumber);
@@ -528,7 +549,7 @@ export const HandPointer = ({
                         />
                         <PopoverButton
                             Icon={Copy}
-                            label="Copy"
+                            label="Salin"
                             color="#a78bfa"
                             onClick={() => {
                                 onAyatCopy?.(popoverTarget.ayatNumber);
@@ -537,7 +558,7 @@ export const HandPointer = ({
                         />
                         <PopoverButton
                             Icon={X}
-                            label="Close"
+                            label="Tutup"
                             color="#6b7280"
                             onClick={closePopover}
                         />
