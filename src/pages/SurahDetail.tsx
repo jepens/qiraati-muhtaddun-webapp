@@ -51,15 +51,20 @@ import type { AyatText } from '@/components/quran/AyatCard';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
+  AUDIO_SPEEDS,
   READER_FONT_SIZES,
   READER_THEMES,
   READER_THEME_CLASS,
   READER_THEME_LABEL,
+  applyAudioSpeed,
+  audioSpeedLabel,
+  loadAudioSpeed,
   loadAutoContinue,
   loadFontSize,
   loadMemorizePrefs,
   loadReaderTheme,
   nextReaderTheme,
+  saveAudioSpeed,
   saveAutoContinue,
   saveFontSize,
   saveMemorizePrefs,
@@ -140,6 +145,7 @@ const SurahDetail: React.FC = () => {
   const [autoScroll, setAutoScroll] = useState(false);
   const [scrollSpeed, setScrollSpeed] = useState<ScrollSpeed>('medium');
   const [autoContinue, setAutoContinue] = useState(loadAutoContinue);
+  const [audioSpeed, setAudioSpeed] = useState(loadAudioSpeed);
   const [memorize, setMemorize] = useState<MemorizeSettings>(() => ({ ...DEFAULT_MEMORIZE, ...loadMemorizePrefs() }));
   const [highlightedAyat, setHighlightedAyat] = useState<number | null>(null);
   const [showTransliteration, setShowTransliteration] = useState(true);
@@ -154,6 +160,7 @@ const SurahDetail: React.FC = () => {
     autoContinue,
     onAyatStarted: trackAyat,
     memorize,
+    speed: audioSpeed,
   });
   const [tafsirModalOpen, setTafsirModalOpen] = useState(false);
   const [tafsirModalAyat, setTafsirModalAyat] = useState<number | null>(null);
@@ -188,6 +195,11 @@ const SurahDetail: React.FC = () => {
   useEffect(() => {
     saveMemorizePrefs(memorize);
   }, [memorize]);
+  useEffect(() => {
+    saveAudioSpeed(audioSpeed);
+    // Audio satu surat yang sedang berbunyi ikut berubah kecepatannya.
+    if (audioRef.current) applyAudioSpeed(audioRef.current, audioSpeed);
+  }, [audioSpeed]);
   // Rentang ayat milik surat yang sedang dibuka; pindah surat berarti mulai tanpa rentang.
   useEffect(() => {
     setMemorize((current) => (current.range ? { ...current, range: null, rangeRepeat: 1 } : current));
@@ -341,6 +353,7 @@ const SurahDetail: React.FC = () => {
         // Dijeda di tengah surat yang sama: lanjutkan dari posisi itu, jangan mulai dari awal.
         const resumable = audio.src === url && !audio.ended && audio.currentTime > 0;
         if (!resumable) audio.src = url;
+        applyAudioSpeed(audio, audioSpeed);
         audio.play().catch(console.error);
         setIsPlayingFull(true);
         isPlayingFullRef.current = true;
@@ -349,7 +362,7 @@ const SurahDetail: React.FC = () => {
     } catch (e) {
       console.error('Error playing full surah:', e);
     }
-  }, [surahData, nomor, selectedQari, getAudioFull, haltAyatAudio]);
+  }, [surahData, nomor, selectedQari, getAudioFull, haltAyatAudio, audioSpeed]);
 
   // ─── Stop all audio ───
   const stopAllAudio = useCallback(() => {
@@ -796,6 +809,22 @@ const SurahDetail: React.FC = () => {
                     <span className="text-sm text-muted-foreground">Audio lanjut otomatis ke ayat berikutnya</span>
                     <Switch checked={autoContinue} onCheckedChange={setAutoContinue} />
                   </label>
+                  {/* Kecepatan audio */}
+                  <div role="group" aria-label="Kecepatan audio" className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-[7.5rem] text-sm text-muted-foreground">Kecepatan audio</span>
+                    {AUDIO_SPEEDS.map((speed) => (
+                      <Button
+                        key={speed}
+                        size="sm"
+                        className="h-10"
+                        variant={audioSpeed === speed ? 'default' : 'outline'}
+                        aria-pressed={audioSpeed === speed}
+                        onClick={() => setAudioSpeed(speed)}
+                      >
+                        {audioSpeedLabel(speed)}
+                      </Button>
+                    ))}
+                  </div>
                   {surahData && (
                     <MemorizePanel
                       settings={memorize}
