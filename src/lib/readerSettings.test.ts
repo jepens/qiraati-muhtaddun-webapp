@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ARABIC_FONT_SIZE,
+    AUDIO_SPEEDS,
+    applyAudioSpeed,
+    audioSpeedLabel,
+    loadAudioSpeed,
+    saveAudioSpeed,
     READER_FONT_SIZES,
     READER_THEMES,
     READER_THEME_CLASS,
@@ -77,6 +82,18 @@ describe('pengaturan pembaca di localStorage', () => {
         expect(loadMemorizePrefs()).toEqual({ repeatEach: 1, pause: 'none' });
     });
 
+    it('kecepatan audio bawaan 1×; pilihan tersimpan; nilai asing kembali ke 1×', () => {
+        expect(loadAudioSpeed()).toBe(1);
+        for (const speed of AUDIO_SPEEDS) {
+            saveAudioSpeed(speed);
+            expect(loadAudioSpeed()).toBe(speed);
+        }
+        store.set('qiraati-audio-speed', '3');
+        expect(loadAudioSpeed()).toBe(1);
+        store.set('qiraati-audio-speed', 'cepat');
+        expect(loadAudioSpeed()).toBe(1);
+    });
+
     it('audio lanjut otomatis menyala sampai pengguna mematikannya', () => {
         expect(loadAutoContinue()).toBe(true);
         saveAutoContinue(false);
@@ -115,5 +132,17 @@ describe('ARABIC_FONT_SIZE', () => {
         for (let i = 1; i < rems.length; i++) {
             expect(rems[i]).toBeGreaterThan(rems[i - 1]);
         }
+    });
+});
+
+describe('kecepatan audio', () => {
+    it('memberi label dengan koma desimal', () => {
+        expect(AUDIO_SPEEDS.map(audioSpeedLabel)).toEqual(['0,75×', '1×', '1,25×', '1,5×']);
+    });
+
+    it('mengatur kecepatan sekarang dan bawaan (bertahan saat ayat berganti)', () => {
+        const audio = { playbackRate: 1, defaultPlaybackRate: 1 };
+        applyAudioSpeed(audio, 0.75);
+        expect(audio).toEqual({ playbackRate: 0.75, defaultPlaybackRate: 0.75 });
     });
 });

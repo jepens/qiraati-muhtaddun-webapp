@@ -44,6 +44,7 @@ export const nextReaderTheme = (theme: ReaderTheme): ReaderTheme =>
 const FONT_SIZE_KEY = 'qiraati-font-size';
 const THEME_KEY = 'qiraati-reader-theme';
 const MEMORIZE_KEY = 'qiraati-memorize';
+const AUDIO_SPEED_KEY = 'qiraati-audio-speed';
 const AUTO_CONTINUE_KEY = 'qiraati-audio-auto-continue';
 
 const readItem = (key: string): string | null => {
@@ -94,6 +95,26 @@ export const loadMemorizePrefs = (): MemorizePrefs => {
 
 export const saveMemorizePrefs = (prefs: MemorizePrefs): void =>
   writeItem(MEMORIZE_KEY, JSON.stringify({ repeatEach: prefs.repeatEach, pause: prefs.pause }));
+
+/** Kecepatan murattal: lebih lambat untuk belajar dan menirukan, lebih cepat untuk murajaah. */
+export const AUDIO_SPEEDS = [0.75, 1, 1.25, 1.5] as const;
+
+/** "0,75×" — koma desimal seperti tulisan Indonesia. */
+export const audioSpeedLabel = (speed: number): string => `${String(speed).replace('.', ',')}×`;
+
+export const loadAudioSpeed = (): number => {
+  const saved = Number(readItem(AUDIO_SPEED_KEY));
+  return (AUDIO_SPEEDS as readonly number[]).includes(saved) ? saved : 1;
+};
+
+export const saveAudioSpeed = (speed: number): void => writeItem(AUDIO_SPEED_KEY, String(speed));
+
+/** Pasang kecepatan pada elemen audio. defaultPlaybackRate ikut diatur karena browser
+ *  mengembalikan playbackRate ke nilai bawaan setiap kali sumber audio berganti (tiap ayat). */
+export const applyAudioSpeed = (audio: Pick<HTMLMediaElement, 'playbackRate' | 'defaultPlaybackRate'>, speed: number): void => {
+  audio.defaultPlaybackRate = speed;
+  audio.playbackRate = speed;
+};
 
 /** Audio per ayat lanjut ke ayat berikutnya, kecuali pengguna mematikannya. */
 export const loadAutoContinue = (): boolean => readItem(AUTO_CONTINUE_KEY) !== 'false';

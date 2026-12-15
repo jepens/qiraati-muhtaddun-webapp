@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioUrls } from '@/hooks/useQuran';
 import { useToast } from '@/hooks/use-toast';
+import { applyAudioSpeed } from '@/lib/readerSettings';
 import {
   DEFAULT_MEMORIZE,
   nextStep,
@@ -20,6 +21,8 @@ interface UseAyatAudioOptions {
   onAyatStarted?: (ayatNumber: number) => void;
   /** Mode hafalan: ulangi ayat, jeda untuk menirukan, rentang ayat (lib/memorize.ts). */
   memorize?: MemorizeSettings;
+  /** Kecepatan putar (1 = normal). */
+  speed?: number;
 }
 
 
@@ -37,6 +40,7 @@ export const useAyatAudio = ({
   autoContinue,
   onAyatStarted,
   memorize = DEFAULT_MEMORIZE,
+  speed = 1,
 }: UseAyatAudioOptions) => {
   const { getAudioAyat } = useAudioUrls();
   const { toast } = useToast();
@@ -44,6 +48,12 @@ export const useAyatAudio = ({
   const [progress, setProgress] = useState<AyatAudioProgress | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const latestSpeedRef = useRef(speed);
+  latestSpeedRef.current = speed;
+  // Ganti kecepatan saat audio sedang berbunyi: langsung berlaku.
+  useEffect(() => {
+    if (audioRef.current) applyAudioSpeed(audioRef.current, speed);
+  }, [speed]);
   const playingRef = useRef<number | null>(null);
   // Bertambah tiap kali audio dimulai atau dihentikan, supaya hasil permintaan lama diabaikan.
   const requestRef = useRef(0);
@@ -106,7 +116,9 @@ export const useAyatAudio = ({
       audio.onended = () => {
         if (!isCurrent()) return;
         const { autoContinue: continueOn, memorize: settings } = latestRef.current;
-        const step = nextStep(here, settings, { ayatCount, autoContinue: continueOn, ayatDurationSec: audio.duration });
+        // Jeda "sepanjang ayat" mengikuti lama dengar sebenarnya, bukan durasi berkas.
+        const heardSec = audio.duration / (audio.playbackRate || 1);
+        const step = nextStep(here, settings, { ayatCount, autoContinue: continueOn, ayatDurationSec: heardSec });
         if (step.kind === 'stop') {
           setPlaying(null);
           setProgress(null);
@@ -127,6 +139,7 @@ export const useAyatAudio = ({
         if (isCurrent()) fail('Audio ayat tidak dapat dimuat. Periksa koneksi internet Anda.');
       };
       audio.src = url;
+      applyAudioSpeed(audio, latestSpeedRef.current);
       await audio.play();
       if (isCurrent()) latestRef.current.onAyatStarted?.(ayatNumber);
     } catch (error) {
