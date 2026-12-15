@@ -7,6 +7,7 @@ import viteCompression from 'vite-plugin-compression';
 import { ViteImageOptimizer } from 'vite-plugin-image-optimizer';
 import { VitePWA } from 'vite-plugin-pwa';
 import { SUPABASE_PUBLIC_CACHE, supabasePublicCachePattern } from './src/lib/pwaCache';
+import { browserKeyProblems, browserSupabaseKey, isLegacyJwtKey } from './src/lib/supabaseKey';
 
 // ─── MediaPipe (Smart Mode) ───
 // The WASM files are served from this site under the exact version of the installed package,
@@ -60,6 +61,17 @@ export default defineConfig(({ mode }) => {
   })();
   // Public content only; personal data is never cached (see src/lib/pwaCache.ts).
   const supabasePublicPattern = supabasePublicCachePattern(supabaseHost);
+
+  // The Supabase key ends up in the public bundle (src/lib/supabaseKey.ts). A key that bypasses
+  // RLS must never get there: stop the build instead of publishing it.
+  const keyProblems = browserKeyProblems(env);
+  if (keyProblems.length > 0) throw new Error(keyProblems.join('\n'));
+  if (isLegacyJwtKey(browserSupabaseKey(env))) {
+    console.warn(
+      '[supabase] Situs masih memakai kunci anon lama (JWT), yang menurut Supabase hanya dijamin ' +
+        'berfungsi sampai akhir 2026. Isi VITE_SUPABASE_PUBLISHABLE_KEY dengan kunci publishable.',
+    );
+  }
 
   return {
   server: {

@@ -5,7 +5,10 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
-        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+        # Kunci publishable (sb_publishable_...) dari Supabase > Settings > API Keys.
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
+        # Kunci anon lama: cadangan selama peralihan, boleh dikosongkan/dihapus setelahnya.
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
 
     # No host ports here: the platform's reverse proxy handles ingress + HTTPS.
     # - EasyPanel: add a Domain to this service pointing at container port 8080

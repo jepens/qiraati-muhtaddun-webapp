@@ -15,11 +15,15 @@ RUN npm ci
 # Copy source code
 COPY . .
 
-# Set environment variables untuk build (bisa di-override via build args)
+# Set environment variables untuk build (bisa di-override via build args).
+# VITE_SUPABASE_PUBLISHABLE_KEY = kunci publishable (sb_publishable_...). VITE_SUPABASE_ANON_KEY
+# (kunci anon lama) hanya cadangan selama peralihan; kosongkan setelah kunci publishable terisi.
 ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_PUBLISHABLE_KEY
 ARG VITE_SUPABASE_ANON_KEY
 
 ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL
+ENV VITE_SUPABASE_PUBLISHABLE_KEY=$VITE_SUPABASE_PUBLISHABLE_KEY
 ENV VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
 
 # Build aplikasi untuk production
