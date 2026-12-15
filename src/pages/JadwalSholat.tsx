@@ -356,10 +356,10 @@ const JadwalSholat: React.FC = () => {
           {/* 3. Today's Schedule Grid */}
           {todaySchedule && (
             <div className="space-y-4 pt-4">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Sun className="w-6 h-6 text-primary" />
                 <h2 className="text-xl font-bold">Jadwal Shalat Hari Ini</h2>
-                <Badge className="bg-primary hover:bg-primary/90 text-primary-foreground border-none rounded-full px-4">
+                <Badge className="max-w-full whitespace-normal text-center bg-primary hover:bg-primary/90 text-primary-foreground border-none rounded-full px-4">
                   {todaySchedule.hari}, {todaySchedule.tanggal} {MONTHS[parseInt(todaySchedule.tanggal_lengkap.split('-')[1]) - 1]} {todaySchedule.tanggal_lengkap.split('-')[0]}
                 </Badge>
               </div>

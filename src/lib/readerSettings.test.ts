@@ -13,11 +13,14 @@ import {
     loadFontSize,
     loadMemorizePrefs,
     loadReaderTheme,
+    loadSimpleMode,
     nextReaderTheme,
     saveAutoContinue,
     saveFontSize,
     saveMemorizePrefs,
     saveReaderTheme,
+    saveSimpleMode,
+    simpleFontSize,
 } from './readerSettings';
 
 describe('pengaturan pembaca di localStorage', () => {
@@ -94,6 +97,14 @@ describe('pengaturan pembaca di localStorage', () => {
         expect(loadAudioSpeed()).toBe(1);
     });
 
+    it('tampilan sederhana mati sampai dinyalakan, dan tersimpan', () => {
+        expect(loadSimpleMode()).toBe(false);
+        saveSimpleMode(true);
+        expect(loadSimpleMode()).toBe(true);
+        saveSimpleMode(false);
+        expect(loadSimpleMode()).toBe(false);
+    });
+
     it('audio lanjut otomatis menyala sampai pengguna mematikannya', () => {
         expect(loadAutoContinue()).toBe(true);
         saveAutoContinue(false);
@@ -144,5 +155,14 @@ describe('kecepatan audio', () => {
         const audio = { playbackRate: 1, defaultPlaybackRate: 1 };
         applyAudioSpeed(audio, 0.75);
         expect(audio).toEqual({ playbackRate: 0.75, defaultPlaybackRate: 0.75 });
+    });
+});
+
+describe('tampilan sederhana', () => {
+    it('huruf Arab minimal lg, ukuran lebih besar dibiarkan', () => {
+        expect(simpleFontSize('sm')).toBe('lg');
+        expect(simpleFontSize('md')).toBe('lg');
+        expect(simpleFontSize('lg')).toBe('lg');
+        expect(simpleFontSize('xl')).toBe('xl');
     });
 });

@@ -63,13 +63,17 @@ import {
   loadFontSize,
   loadMemorizePrefs,
   loadReaderTheme,
+  loadSimpleMode,
   nextReaderTheme,
   saveAudioSpeed,
   saveAutoContinue,
   saveFontSize,
   saveMemorizePrefs,
   saveReaderTheme,
+  saveSimpleMode,
+  simpleFontSize,
 } from '@/lib/readerSettings';
+import { currentAyat, saveLocalLastRead } from '@/lib/localLastRead';
 import type { ReaderFontSize, ReaderTheme } from '@/lib/readerSettings';
 
 const scrollSpeeds = { slow: 80, medium: 40, fast: 20 };
@@ -139,7 +143,11 @@ const SurahDetail: React.FC = () => {
   // UI State
   const [isPlayingFull, setIsPlayingFull] = useState(false);
   const isPlayingFullRef = useRef(false);
-  const [fontSize, setFontSize] = useState<ReaderFontSize>(loadFontSize);
+  // Tampilan sederhana (tombol besar, pilihan sedikit); huruf Arab minimal "lg" di sana.
+  const [simpleMode, setSimpleMode] = useState(loadSimpleMode);
+  const [fontSize, setFontSize] = useState<ReaderFontSize>(() =>
+    loadSimpleMode() ? simpleFontSize(loadFontSize()) : loadFontSize()
+  );
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>(loadReaderTheme);
   const [isMuted] = useState(false);
   const [autoScroll, setAutoScroll] = useState(false);
@@ -187,6 +195,10 @@ const SurahDetail: React.FC = () => {
     saveFontSize(fontSize);
   }, [fontSize]);
   useEffect(() => {
+    saveSimpleMode(simpleMode);
+    if (simpleMode) setFontSize((current) => simpleFontSize(current));
+  }, [simpleMode]);
+  useEffect(() => {
     saveAutoContinue(autoContinue);
   }, [autoContinue]);
   useEffect(() => {
@@ -200,6 +212,31 @@ const SurahDetail: React.FC = () => {
     // Audio satu surat yang sedang berbunyi ikut berubah kecepatannya.
     if (audioRef.current) applyAudioSpeed(audioRef.current, audioSpeed);
   }, [audioSpeed]);
+
+  // ─── "Lanjutkan bacaan" di perangkat ini (untuk semua orang, juga tanpa akun) ───
+  // Ayat yang sedang dibaca disimpan setelah gulir berhenti sebentar.
+  useEffect(() => {
+    if (!surahData || !nomor) return;
+    let timer: number | undefined;
+    const record = () => {
+      const cards = [...document.querySelectorAll<HTMLElement>('[data-ayat-number]')].map((el) => ({
+        ayat: Number(el.dataset.ayatNumber),
+        bottom: el.getBoundingClientRect().bottom,
+      }));
+      const ayat = currentAyat(cards, 96); // garis baca: sedikit di bawah bilah atas
+      if (ayat) saveLocalLastRead({ surah: nomor, ayat, surahName: surahData.namaLatin });
+    };
+    const onScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(record, 800);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    timer = window.setTimeout(record, 1500); // dibuka tanpa digulir: surat ini tetap diingat
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, [surahData, nomor]);
   // Rentang ayat milik surat yang sedang dibuka; pindah surat berarti mulai tanpa rentang.
   useEffect(() => {
     setMemorize((current) => (current.range ? { ...current, range: null, rangeRepeat: 1 } : current));
@@ -464,8 +501,11 @@ const SurahDetail: React.FC = () => {
   // Bagian yang sedang dibaca tetap di tempatnya saat ukuran huruf berubah.
   const changeFontSize = useCallback((step: -1 | 1) => {
     fontAnchorRef.current = captureAnchor(false);
-    setFontSize((current) => READER_FONT_SIZES[READER_FONT_SIZES.indexOf(current) + step] ?? current);
-  }, [captureAnchor]);
+    setFontSize((current) => {
+      const next = READER_FONT_SIZES[READER_FONT_SIZES.indexOf(current) + step] ?? current;
+      return simpleMode ? simpleFontSize(next) : next;
+    });
+  }, [captureAnchor, simpleMode]);
 
   useLayoutEffect(() => {
     const anchor = fontAnchorRef.current;
@@ -622,7 +662,7 @@ const SurahDetail: React.FC = () => {
                   size="icon"
                   className="h-11 w-11 hover:bg-secondary hover:text-foreground [&_svg]:size-5"
                   onClick={() => changeFontSize(-1)}
-                  disabled={fontSize === READER_FONT_SIZES[0]}
+                  disabled={fontSize === (simpleMode ? 'lg' : READER_FONT_SIZES[0])}
                   aria-label="Perkecil huruf"
                   title="Perkecil huruf"
                 >
@@ -693,74 +733,84 @@ const SurahDetail: React.FC = () => {
               </div>
             )}
 
-            {/* ── Controls Bar ── */}
-            <div data-hand-controls="true" className={`rounded-xl border border-border/30 bg-card px-3 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:gap-x-4 text-sm ${isSmartMode ? 'sticky top-0 z-50 shadow-lg backdrop-blur-sm bg-card/95 mx-auto max-w-fit' : ''}`}>
-
-              {/* Prev Surah */}
-              {prevSurat && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="flex h-10 gap-1 text-muted-foreground hover:text-foreground"
-                  onClick={() => goToSurah(prevSurat.nomor)}
-                  aria-label={`Surat sebelumnya: ${prevSurat.namaLatin}`}
-                >
-                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                  <span className="hidden lg:inline text-xs">{prevSurat.namaLatin}</span>
-                </Button>
-              )}
-
-              {/* Qari Selector */}
-              <div className="flex items-center gap-2">
-                <span className="text-muted-foreground hidden sm:inline">Qari:</span>
-                <Select value={selectedQari} onValueChange={(v) => { setSelectedQari(v); stopAllAudio(); }}>
-                  <SelectTrigger aria-label="Pilih qari" className="h-10 w-[200px] text-sm md:w-[220px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(qariMap).map(([qid, name]) => (
-                      <SelectItem key={qid} value={qid}>{name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="hidden md:block w-px h-6 bg-border/50" />
-
-              {/* Transliteration Toggle */}
-              <label className="flex min-h-10 items-center gap-2 cursor-pointer">
-                <span className="text-muted-foreground">Transliterasi</span>
-                <Switch checked={showTransliteration} onCheckedChange={setShowTransliteration} />
-              </label>
-
-              {/* Translation Toggle */}
-              <label className="flex min-h-10 items-center gap-2 cursor-pointer">
-                <span className="text-muted-foreground">Terjemahan</span>
-                <Switch checked={showTranslation} onCheckedChange={setShowTranslation} />
-              </label>
-
-              <div className="hidden md:block w-px h-6 bg-border/50" />
-
-              {/* Play Full */}
-              <Button variant="ghost" size="sm" onClick={playFullSurah} className="h-10 text-primary hover:text-primary/80">
-                {isPlayingFull ? <Pause className="w-4 h-4 mr-1" aria-hidden="true" /> : <Play className="w-4 h-4 mr-1" aria-hidden="true" />}
-                {isPlayingFull ? 'Jeda Murattal' : 'Putar Satu Surat'}
+            {/* ── Tampilan sederhana: satu tombol besar untuk mendengarkan ── */}
+            {simpleMode && !isSmartMode && (
+              <Button size="lg" className="h-auto min-h-14 w-full gap-3 whitespace-normal py-3 text-lg" onClick={playFullSurah}>
+                {isPlayingFull ? <Pause className="!size-6" aria-hidden="true" /> : <Play className="!size-6" aria-hidden="true" />}
+                {isPlayingFull ? 'Jeda murattal' : 'Dengarkan surat ini'}
               </Button>
+            )}
 
-              {/* Next Surah */}
-              {nextSurat && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="flex h-10 gap-1 text-muted-foreground hover:text-foreground"
-                  onClick={() => goToSurah(nextSurat.nomor)}
-                  aria-label={`Surat berikutnya: ${nextSurat.namaLatin}`}
-                >
-                  <span className="hidden lg:inline text-xs">{nextSurat.namaLatin}</span>
-                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            {/* ── Controls Bar (not in the simple view) ── */}
+            {(!simpleMode || isSmartMode) && (
+              <div data-hand-controls="true" className={`rounded-xl border border-border/30 bg-card px-3 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:gap-x-4 text-sm ${isSmartMode ? 'sticky top-0 z-50 shadow-lg backdrop-blur-sm bg-card/95 mx-auto max-w-fit' : ''}`}>
+
+                {/* Prev Surah */}
+                {prevSurat && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="flex h-10 gap-1 text-muted-foreground hover:text-foreground"
+                    onClick={() => goToSurah(prevSurat.nomor)}
+                    aria-label={`Surat sebelumnya: ${prevSurat.namaLatin}`}
+                  >
+                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                    <span className="hidden lg:inline text-xs">{prevSurat.namaLatin}</span>
+                  </Button>
+                )}
+
+                {/* Qari Selector */}
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground hidden sm:inline">Qari:</span>
+                  <Select value={selectedQari} onValueChange={(v) => { setSelectedQari(v); stopAllAudio(); }}>
+                    <SelectTrigger aria-label="Pilih qari" className="h-10 w-[200px] text-sm md:w-[220px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(qariMap).map(([qid, name]) => (
+                        <SelectItem key={qid} value={qid}>{name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="hidden md:block w-px h-6 bg-border/50" />
+
+                {/* Transliteration Toggle */}
+                <label className="flex min-h-10 items-center gap-2 cursor-pointer">
+                  <span className="text-muted-foreground">Transliterasi</span>
+                  <Switch checked={showTransliteration} onCheckedChange={setShowTransliteration} />
+                </label>
+
+                {/* Translation Toggle */}
+                <label className="flex min-h-10 items-center gap-2 cursor-pointer">
+                  <span className="text-muted-foreground">Terjemahan</span>
+                  <Switch checked={showTranslation} onCheckedChange={setShowTranslation} />
+                </label>
+
+                <div className="hidden md:block w-px h-6 bg-border/50" />
+
+                {/* Play Full */}
+                <Button variant="ghost" size="sm" onClick={playFullSurah} className="h-10 text-primary hover:text-primary/80">
+                  {isPlayingFull ? <Pause className="w-4 h-4 mr-1" aria-hidden="true" /> : <Play className="w-4 h-4 mr-1" aria-hidden="true" />}
+                  {isPlayingFull ? 'Jeda Murattal' : 'Putar Satu Surat'}
                 </Button>
-              )}
-            </div>
+
+                {/* Next Surah */}
+                {nextSurat && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="flex h-10 gap-1 text-muted-foreground hover:text-foreground"
+                    onClick={() => goToSurah(nextSurat.nomor)}
+                    aria-label={`Surat berikutnya: ${nextSurat.namaLatin}`}
+                  >
+                    <span className="hidden lg:inline text-xs">{nextSurat.namaLatin}</span>
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            )}
 
             {/* ── Pengaturan baca — hidden in Smart Mode ── */}
             {!isSmartMode && (
@@ -771,6 +821,11 @@ const SurahDetail: React.FC = () => {
                   <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
                 </summary>
                 <div className="space-y-3 px-4 pb-4 pt-1">
+                  {/* Tampilan sederhana */}
+                  <label className="flex min-h-10 cursor-pointer items-center justify-between gap-3">
+                    <span className="text-sm text-muted-foreground">Tampilan sederhana (tombol besar, huruf besar)</span>
+                    <Switch checked={simpleMode} onCheckedChange={setSimpleMode} />
+                  </label>
                   {/* Tema baca */}
                   <div role="group" aria-label="Tema baca" className="flex flex-wrap items-center gap-3">
                     <span className="min-w-[7.5rem] text-sm text-muted-foreground">Tema baca</span>
@@ -878,6 +933,7 @@ const SurahDetail: React.FC = () => {
                       isHighlighted={highlightedAyat === ayat.nomorAyat}
                       fontSize={fontSize}
                       centered={isSmartMode}
+                      simple={simpleMode && !isSmartMode}
                       showTransliteration={showTransliteration}
                       showTranslation={showTranslation}
                       onPlay={playAyat}
@@ -1085,7 +1141,7 @@ const SurahDetail: React.FC = () => {
       )}
 
       {/* ── Smart Mode button — tablet and desktop (hand gestures need room in front of the camera) ── */}
-      {!isSmartMode && !isMobile && (
+      {!isSmartMode && !isMobile && !simpleMode && (
         <button
           onClick={() => {
             if (localStorage.getItem('smartmode-onboarding-skip-hand') === 'true') {
@@ -1121,7 +1177,7 @@ const SurahDetail: React.FC = () => {
       {/* ── Search Widget (FAB + Drawer) ── */}
       {/* In hand mode: FAB hidden but widget controllable via gestures */}
       <SearchWidget
-        hideFab={isSmartMode}
+        hideFab={isSmartMode || simpleMode}
         allSurahs={allSurahs}
         surahData={surahData}
         onPlayFullSurah={playFullSurah}

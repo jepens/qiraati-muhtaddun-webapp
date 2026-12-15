@@ -45,6 +45,7 @@ const FONT_SIZE_KEY = 'qiraati-font-size';
 const THEME_KEY = 'qiraati-reader-theme';
 const MEMORIZE_KEY = 'qiraati-memorize';
 const AUDIO_SPEED_KEY = 'qiraati-audio-speed';
+const SIMPLE_MODE_KEY = 'qiraati-simple-mode';
 const AUTO_CONTINUE_KEY = 'qiraati-audio-auto-continue';
 
 const readItem = (key: string): string | null => {
@@ -115,6 +116,18 @@ export const applyAudioSpeed = (audio: Pick<HTMLMediaElement, 'playbackRate' | '
   audio.defaultPlaybackRate = speed;
   audio.playbackRate = speed;
 };
+
+/**
+ * Tampilan sederhana: tombol besar dan pilihan sedikit, untuk jamaah lansia atau yang baru
+ * memakai aplikasi. Mati sampai dinyalakan.
+ */
+export const loadSimpleMode = (): boolean => readItem(SIMPLE_MODE_KEY) === 'true';
+
+export const saveSimpleMode = (enabled: boolean): void => writeItem(SIMPLE_MODE_KEY, String(enabled));
+
+/** Di tampilan sederhana huruf Arab minimal "lg". */
+export const simpleFontSize = (size: ReaderFontSize): ReaderFontSize =>
+  READER_FONT_SIZES.indexOf(size) < READER_FONT_SIZES.indexOf('lg') ? 'lg' : size;
 
 /** Audio per ayat lanjut ke ayat berikutnya, kecuali pengguna mematikannya. */
 export const loadAutoContinue = (): boolean => readItem(AUTO_CONTINUE_KEY) !== 'false';

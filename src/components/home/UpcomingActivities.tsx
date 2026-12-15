@@ -29,7 +29,7 @@ export const UpcomingActivities = () => {
 
   return (
     <section aria-labelledby="home-activities-title" className="rounded-xl border border-border bg-card p-4 md:p-6">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <h2 id="home-activities-title" className="flex items-center gap-2 text-balance text-lg font-bold text-foreground md:text-xl">
           <CalendarDays className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
           Kegiatan Terdekat

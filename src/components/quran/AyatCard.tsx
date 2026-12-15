@@ -26,6 +26,8 @@ interface AyatCardProps {
   centered: boolean;
   showTransliteration: boolean;
   showTranslation: boolean;
+  /** Tampilan sederhana: hanya Putar dan Tandai, besar dan berlabel. */
+  simple?: boolean;
   onPlay: (ayatNumber: number) => void;
   onToggleBookmark: (ayat: AyatText) => void;
   onTafsir: (ayatNumber: number) => void;
@@ -70,6 +72,7 @@ const AyatCardComponent = ({
   centered,
   showTransliteration,
   showTranslation,
+  simple = false,
   onPlay,
   onToggleBookmark,
   onTafsir,
@@ -77,6 +80,17 @@ const AyatCardComponent = ({
   onShare,
 }: AyatCardProps) => {
   const number = ayat.nomorAyat;
+  const sajdah = hasSajdahMark(ayat.teksArab);
+  const sajdahBadge = (
+    <span
+      className="ml-auto inline-flex items-center gap-1 rounded-full border border-gold/50 bg-gold/10 px-2.5 py-1 text-xs font-medium text-gold"
+      title="Ayat sajdah: disunnahkan sujud tilawah setelah membaca atau mendengar ayat ini"
+    >
+      <span aria-hidden="true" className="font-arabic text-base leading-none">۩</span>
+      Ayat Sajdah
+      <span className="sr-only">, disunnahkan sujud tilawah</span>
+    </span>
+  );
   const readingText = READING_TEXT_CLASS[fontSize];
 
   return (
@@ -93,57 +107,84 @@ const AyatCardComponent = ({
         isHighlighted && 'ring-2 ring-gold/70'
       )}
     >
-      <div className="mb-3 flex flex-wrap items-center">
-        <span
-          className={cn(
-            'mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold text-primary transition-colors duration-300',
-            isPlaying ? 'animate-pulse border-primary bg-primary/15' : 'border-primary/60'
-          )}
-        >
-          <span className="sr-only">Ayat </span>
-          {number}
-        </span>
-
-        <ActionButton
-          label={isPlaying ? `Jeda ayat ${number}` : `Putar ayat ${number}`}
-          onClick={() => onPlay(number)}
-          className={isPlaying ? 'text-primary hover:text-primary' : undefined}
-        >
-          {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-        </ActionButton>
-
-        <ActionButton
-          label={isBookmarked ? `Hapus bookmark ayat ${number}` : `Bookmark ayat ${number}`}
-          pressed={isBookmarked}
-          onClick={() => onToggleBookmark(ayat)}
-          className={isBookmarked ? 'text-bookmark hover:text-bookmark' : undefined}
-        >
-          {isBookmarked ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
-        </ActionButton>
-
-        <ActionButton label={`Tafsir ayat ${number}`} onClick={() => onTafsir(number)}>
-          <BookOpenText aria-hidden="true" />
-        </ActionButton>
-
-        <ActionButton label={`Salin ayat ${number}`} onClick={() => onCopy(ayat)}>
-          <Copy aria-hidden="true" />
-        </ActionButton>
-
-        <ActionButton label={`Bagikan ayat ${number}`} onClick={() => onShare(ayat)}>
-          <Share2 aria-hidden="true" />
-        </ActionButton>
-
-        {hasSajdahMark(ayat.teksArab) && (
+      {simple ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <span
-            className="ml-auto inline-flex items-center gap-1 rounded-full border border-gold/50 bg-gold/10 px-2.5 py-1 text-xs font-medium text-gold"
-            title="Ayat sajdah: disunnahkan sujud tilawah setelah membaca atau mendengar ayat ini"
+            className={cn(
+              'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-base font-semibold text-primary',
+              isPlaying ? 'animate-pulse border-primary bg-primary/15' : 'border-primary/60'
+            )}
           >
-            <span aria-hidden="true" className="font-arabic text-base leading-none">۩</span>
-            Ayat Sajdah
-            <span className="sr-only">, disunnahkan sujud tilawah</span>
+            <span className="sr-only">Ayat </span>
+            {number}
           </span>
-        )}
-      </div>
+          <Button
+            type="button"
+            variant={isPlaying ? 'default' : 'outline'}
+            className="h-11 gap-2 px-4 text-base"
+            aria-label={isPlaying ? `Jeda ayat ${number}` : `Putar ayat ${number}`}
+            onClick={() => onPlay(number)}
+          >
+            {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+            {isPlaying ? 'Jeda' : 'Putar'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className={cn('h-11 gap-2 px-4 text-base', isBookmarked && 'text-bookmark hover:text-bookmark')}
+            aria-label={isBookmarked ? `Hapus bookmark ayat ${number}` : `Bookmark ayat ${number}`}
+            aria-pressed={isBookmarked}
+            onClick={() => onToggleBookmark(ayat)}
+          >
+            {isBookmarked ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
+            {isBookmarked ? 'Ditandai' : 'Tandai'}
+          </Button>
+          {sajdah && sajdahBadge}
+        </div>
+      ) : (
+        <div className="mb-3 flex flex-wrap items-center">
+          <span
+            className={cn(
+              'mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold text-primary transition-colors duration-300',
+              isPlaying ? 'animate-pulse border-primary bg-primary/15' : 'border-primary/60'
+            )}
+          >
+            <span className="sr-only">Ayat </span>
+            {number}
+          </span>
+  
+          <ActionButton
+            label={isPlaying ? `Jeda ayat ${number}` : `Putar ayat ${number}`}
+            onClick={() => onPlay(number)}
+            className={isPlaying ? 'text-primary hover:text-primary' : undefined}
+          >
+            {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          </ActionButton>
+  
+          <ActionButton
+            label={isBookmarked ? `Hapus bookmark ayat ${number}` : `Bookmark ayat ${number}`}
+            pressed={isBookmarked}
+            onClick={() => onToggleBookmark(ayat)}
+            className={isBookmarked ? 'text-bookmark hover:text-bookmark' : undefined}
+          >
+            {isBookmarked ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
+          </ActionButton>
+  
+          <ActionButton label={`Tafsir ayat ${number}`} onClick={() => onTafsir(number)}>
+            <BookOpenText aria-hidden="true" />
+          </ActionButton>
+  
+          <ActionButton label={`Salin ayat ${number}`} onClick={() => onCopy(ayat)}>
+            <Copy aria-hidden="true" />
+          </ActionButton>
+  
+          <ActionButton label={`Bagikan ayat ${number}`} onClick={() => onShare(ayat)}>
+            <Share2 aria-hidden="true" />
+          </ActionButton>
+  
+          {sajdah && sajdahBadge}
+        </div>
+      )}
 
       <p
         lang="ar"
@@ -155,13 +196,13 @@ const AyatCardComponent = ({
       </p>
 
       {showTransliteration && (
-        <p className={cn('mb-2 italic leading-relaxed text-muted-foreground', readingText, centered && 'text-center')}>
+        <p className={cn('mb-2 break-words italic leading-relaxed text-muted-foreground', readingText, centered && 'text-center')}>
           {ayat.teksLatin}
         </p>
       )}
 
       {showTranslation && (
-        <p className={cn('leading-relaxed text-foreground/90', readingText, centered && 'text-center')}>
+        <p className={cn('break-words leading-relaxed text-foreground/90', readingText, centered && 'text-center')}>
           {ayat.teksIndonesia}
         </p>
       )}

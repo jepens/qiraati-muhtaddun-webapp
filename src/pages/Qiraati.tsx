@@ -12,6 +12,8 @@ import { useVectorSearch, VectorSearchResult } from '@/hooks/useVectorSearch';
 import { useFuseSearch } from '@/hooks/useFuseSearch';
 import { parseVoiceCommand, removePrefixes } from '@/utils/voiceCommandUtils';
 import ReadingProgressWidget from '@/components/ReadingProgressWidget';
+import { SimpleHome, ViewModeToggle } from '@/components/quran/SimpleHome';
+import { loadSimpleMode, saveSimpleMode } from '@/lib/readerSettings';
 import type { Surat } from '@/types/quran';
 import {
   Dialog,
@@ -34,6 +36,9 @@ const Qiraati: React.FC = () => {
   const [ayatResults, setAyatResults] = useState<VectorSearchResult[]>([]);
   const [isVectorLoading, setIsVectorLoading] = useState(false);
   const [voiceSearchMode, setVoiceSearchMode] = useState<'surah' | 'ayat'>('surah');
+  // Tampilan sederhana (tombol besar) untuk jamaah lansia; juga berlaku di halaman baca.
+  const [simpleMode, setSimpleMode] = useState(loadSimpleMode);
+  useEffect(() => { saveSimpleMode(simpleMode); }, [simpleMode]);
   const autoSearchRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { toast } = useToast();
@@ -257,10 +262,25 @@ const Qiraati: React.FC = () => {
   const madaniyahCount = allSurahs.filter(s => s.tempatTurun === 'Madinah').length;
   const totalAyat = allSurahs.reduce((sum, s) => sum + s.jumlahAyat, 0);
 
+  if (simpleMode) {
+    return (
+      <div className="min-h-screen">
+        <div className="container mx-auto max-w-xl space-y-5 px-4 py-8">
+          <h1 className="text-center text-3xl font-bold text-foreground">Al-Qur'an</h1>
+          <ViewModeToggle simple={simpleMode} onChange={setSimpleMode} />
+          <SimpleHome surahs={allSurahs} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen">
       {/* ── Hero Section ── */}
       <div className="relative py-12 md:py-16 text-center px-4">
+        <div className="mb-6">
+          <ViewModeToggle simple={simpleMode} onChange={setSimpleMode} />
+        </div>
         <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-foreground mb-3">
           Jelajahi {allSurahs.length || 114} Surat Al-Quran
         </h1>
@@ -325,7 +345,7 @@ const Qiraati: React.FC = () => {
           <div className="mb-8 relative overflow-hidden rounded-2xl border border-border/30 bg-gradient-to-br from-emerald-950/40 via-card to-card p-6 md:p-8">
             <div className="absolute top-0 right-0 w-40 h-40 bg-emerald-500/5 rounded-full blur-3xl" />
             <div className="relative z-10">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2 text-sm text-emerald-400">
                   <BookMarked className="w-4 h-4" />
                   <span>Ayat Harian</span>
@@ -390,8 +410,8 @@ const Qiraati: React.FC = () => {
           {surahLoading ? (
             Array.from({ length: 12 }).map((_, i) => (
               <div key={`skeleton-${i}`} className="rounded-xl border border-border/30 bg-card p-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Skeleton className="w-10 h-10 rounded-full" />
                     <div>
                       <Skeleton className="h-5 w-24 mb-1.5" />
@@ -417,8 +437,8 @@ const Qiraati: React.FC = () => {
                   transition-all duration-200 hover:shadow-lg hover:shadow-emerald-500/5
                 "
               >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-3">
                     {/* Number circle */}
                     <div className="relative w-10 h-10 flex items-center justify-center">
                       <div className="absolute inset-0 rounded-full border-2 border-emerald-500/50 group-hover:border-emerald-400 transition-colors" />
