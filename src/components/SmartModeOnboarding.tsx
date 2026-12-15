@@ -137,7 +137,7 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                                 {([
                                     { icon: MousePointer2, title: 'Tunjuk & klik', desc: 'Telunjuk ☝️ menggerakkan kursor. Cubit 🤏 (ibu jari bertemu telunjuk) untuk mengklik.' },
                                     { icon: ArrowUpDown, title: 'Kepal & geser', desc: 'Kepalkan tangan ✊ lalu gerakkan naik atau turun untuk menggulir, seperti menggeser layar sentuh.' },
-                                    { icon: Sparkles, title: 'Audio & pencarian', desc: '👍 Putar/jeda murattal satu surat • ✌️ Pencarian suara' },
+                                    { icon: Sparkles, title: 'Audio', desc: 'Acungkan jempol 👍 untuk memutar atau menjeda murattal satu surat.' },
                                 ]).map(({ icon: Icon, title, desc }) => (
                                     <div key={title} className="flex items-start gap-3 p-3 rounded-xl border border-border/30 bg-card">
                                         <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0">
@@ -175,8 +175,8 @@ const SmartModeOnboarding: React.FC<SmartModeOnboardingProps> = ({
                                     {
                                         num: 3,
                                         icon: Hand,
-                                        title: 'Audio & pencarian',
-                                        desc: '👍 Putar/jeda murattal satu surat. ✌️ Buka pencarian suara.',
+                                        title: 'Audio',
+                                        desc: '👍 Acungkan jempol untuk memutar atau menjeda murattal satu surat.',
                                         color: 'text-emerald-500 bg-emerald-500/10',
                                     },
                                 ]).map(({ num, icon: Icon, title, desc, color }) => (

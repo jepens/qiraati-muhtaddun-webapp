@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HAND_CONFIG, HandInteraction, pinchRatio, pointerFromLandmarks, type HandFrame, type Point3 } from './handInteraction';
+import { HAND_CONFIG, HandInteraction, indexReach, pinchRatio, pointerFromLandmarks, type HandFrame, type Point3 } from './handInteraction';
 
 interface HandPose {
   /** Index fingertip in camera coordinates (not mirrored). */
@@ -10,18 +10,22 @@ interface HandPose {
   pinchCm?: number;
   gesture?: string;
   score?: number;
+  /** Index finger folded into the palm (a real fist). Defaults to true for a Closed_Fist label. */
+  curled?: boolean;
 }
 
 /** A synthetic hand: image landmarks for the pointer and palm, world landmarks for the pinch. */
-function hand({ tip = { x: 0.5, y: 0.4 }, palmY = 0.6, pinchCm = 8, gesture = 'None', score = 0.9 }: HandPose = {}): HandFrame {
+function hand({ tip = { x: 0.5, y: 0.4 }, palmY = 0.6, pinchCm = 8, gesture = 'None', score = 0.9, curled = gesture === 'Closed_Fist' }: HandPose = {}): HandFrame {
   const image: Point3[] = Array.from({ length: 21 }, () => ({ x: 0.5, y: palmY, z: 0 }));
   image[8] = { x: tip.x, y: tip.y, z: 0 };
   image[4] = { x: tip.x + 0.05, y: tip.y + 0.05, z: 0 };
   const world: Point3[] = Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 }));
   world[0] = { x: 0, y: 0.045, z: 0 };
   world[9] = { x: 0, y: -0.045, z: 0 }; // palm length 9 cm
-  world[8] = { x: 0, y: -0.08, z: 0 };
-  world[4] = { x: pinchCm / 100, y: -0.08, z: 0 };
+  // Index base (5) at the origin; the tip 2 cm from it when folded into the palm, 8 cm when reaching.
+  const tipY = curled ? -0.02 : -0.08;
+  world[8] = { x: 0, y: tipY, z: 0 };
+  world[4] = { x: pinchCm / 100, y: tipY, z: 0 };
   return { landmarks: image, worldLandmarks: world, gesture, gestureScore: score, aspect: 4 / 3 };
 }
 
@@ -66,22 +70,29 @@ describe('pinch', () => {
     // Point at the middle, then close the fingers while the fingertip drifts down (as it does).
     const outputs = run(interaction, [
       ...repeat(hand({ tip: { x: 0.5, y: 0.4 } }), 10),
-      hand({ tip: { x: 0.5, y: 0.43 }, pinchCm: 4 }),
-      hand({ tip: { x: 0.5, y: 0.46 }, pinchCm: 2 }),
+      hand({ tip: { x: 0.5, y: 0.43 }, pinchCm: 5 }),
+      hand({ tip: { x: 0.5, y: 0.46 }, pinchCm: 3 }),
       ...repeat(hand({ tip: { x: 0.5, y: 0.48 }, pinchCm: 1.5 }), 6),
     ]);
     const clicks = outputs.filter((o) => o.click);
     expect(clicks).toHaveLength(1);
-    expect(clicks[0].click!.y).toBeCloseTo(0.5, 1); // not the drifted 0.63
+    expect(Math.abs(clicks[0].click!.y - 0.5)).toBeLessThan(0.06); // not the drifted 0.63
     expect(outputs.at(-1)!.pinching).toBe(true);
     expect(outputs.at(-1)!.pinchStrength).toBe(1);
+  });
+
+  it('clicks when the fingers touch even if the 3D estimate keeps them ~3.5 cm apart', () => {
+    const interaction = new HandInteraction();
+    const outputs = run(interaction, [...repeat(hand(), 5), ...repeat(hand({ pinchCm: 3.5 }), 5)]); // ratio ≈ 0.39
+    expect(outputs.filter((o) => o.click)).toHaveLength(1);
+    expect(outputs.at(-1)!.pinchRatio).toBeCloseTo(0.39, 2);
   });
 
   it('needs the fingers to open clearly before the next click (hysteresis)', () => {
     const interaction = new HandInteraction();
     const outputs = run(interaction, [
       ...repeat(hand({ pinchCm: 1.5 }), 5),
-      ...repeat(hand({ pinchCm: 3.5 }), 5), // ratio ≈ 0.39: not open enough to end the pinch
+      ...repeat(hand({ pinchCm: 4.5 }), 5), // ratio 0.5: not open enough to end the pinch
       ...repeat(hand({ pinchCm: 1.5 }), 5),
     ]);
     expect(outputs.filter((o) => o.click)).toHaveLength(1);
@@ -96,10 +107,26 @@ describe('pinch', () => {
     expect(outputs.some((o) => o.click)).toBe(false);
   });
 
-  it('does not treat a fist (thumb against the index) as a pinch', () => {
+  it('does not treat a fist (thumb against the folded index) as a pinch', () => {
     const interaction = new HandInteraction();
     const outputs = run(interaction, repeat(hand({ pinchCm: 1.5, gesture: 'Closed_Fist', score: 0.9 }), 10));
     expect(outputs.some((o) => o.click || o.pinching)).toBe(false);
+  });
+
+  it('still clicks when the model labels a pinch "Closed_Fist" (other fingers curled, index reaching)', () => {
+    const interaction = new HandInteraction();
+    const outputs = run(interaction, [
+      ...repeat(hand(), 5),
+      ...repeat(hand({ pinchCm: 2, gesture: 'Closed_Fist', score: 0.9, curled: false }), 15),
+    ]);
+    expect(outputs.filter((o) => o.click)).toHaveLength(1);
+    expect(outputs.some((o) => o.grabbing)).toBe(false);
+    expect(outputs.at(-1)!.gesture).toBe('None');
+  });
+
+  it('tells a folded index from a reaching one', () => {
+    expect(indexReach(hand({ curled: true }))).toBeLessThan(HAND_CONFIG.INDEX_CURLED_BELOW);
+    expect(indexReach(hand({ curled: false }))).toBeGreaterThan(HAND_CONFIG.INDEX_CURLED_BELOW);
   });
 });
 
@@ -159,16 +186,22 @@ describe('commands', () => {
   it('fires again after the hand changes gesture and the cooldown passes', () => {
     const interaction = new HandInteraction();
     const outputs = run(interaction, [
-      ...repeat(hand({ gesture: 'Victory', score: 0.9 }), 15),
+      ...repeat(hand({ gesture: 'Thumb_Up', score: 0.9 }), 15),
       ...repeat(hand({ gesture: 'Open_Palm', score: 0.9 }), 40),
-      ...repeat(hand({ gesture: 'Victory', score: 0.9 }), 15),
+      ...repeat(hand({ gesture: 'Thumb_Up', score: 0.9 }), 15),
     ]);
-    expect(outputs.filter((o) => o.command === 'Victory')).toHaveLength(2);
+    expect(outputs.filter((o) => o.command === 'Thumb_Up')).toHaveLength(2);
+  });
+
+  it('does nothing for the victory sign any more', () => {
+    const interaction = new HandInteraction();
+    const outputs = run(interaction, repeat(hand({ gesture: 'Victory', score: 0.95 }), 60));
+    expect(outputs.some((o) => o.command)).toBe(false);
   });
 
   it('ignores weak or brief gestures', () => {
     const interaction = new HandInteraction();
-    const weak = run(interaction, repeat(hand({ gesture: 'Victory', score: 0.7 }), 30));
+    const weak = run(interaction, repeat(hand({ gesture: 'Thumb_Up', score: 0.5 }), 30));
     expect(weak.some((o) => o.command)).toBe(false);
     const brief = run(interaction, [...repeat(hand({ gesture: 'Thumb_Up', score: 0.9 }), 3), ...repeat(hand(), 10)], 2000);
     expect(brief.some((o) => o.command)).toBe(false);

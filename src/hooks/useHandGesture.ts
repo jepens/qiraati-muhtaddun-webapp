@@ -26,7 +26,7 @@ export interface PointerPosition {
 
 export interface UseHandGestureProps {
     enabled: boolean;
-    /** Thumbs-up or victory, once per gesture. */
+    /** Thumbs-up, once per gesture. */
     onCommand?: (command: HandCommand) => void;
     /** What the fist-drag scrolls: the ayat list, or the tafsir dialog while it is open. */
     scrollTargetRef?: RefObject<HTMLElement | null>;
@@ -41,6 +41,8 @@ export interface UseHandGestureReturn {
     gesture: string;
     /** Pointer; a store because it changes every camera frame (only the cursor reads it). */
     pointerStore: ValueStore<PointerPosition | null>;
+    /** Raw pinch ratio for tuning (shown with ?smartdebug=1); null without a hand. */
+    pinchRatioStore: ValueStore<number | null>;
     /** True from a confirmed pinch (a click) until the fingers open again. */
     isPinching: boolean;
     isGrabbing: boolean;
@@ -73,6 +75,9 @@ export const useHandGesture = ({ enabled, onCommand, scrollTargetRef }: UseHandG
     const [error, setError] = useState<string | null>(null);
     const [gesture, setGesture] = useState('None');
     const [pointerStore] = useState(() => createValueStore<PointerPosition | null>(null, samePointer));
+    const [pinchRatioStore] = useState(() =>
+        createValueStore<number | null>(null, (a, b) => a === b || (a !== null && b !== null && Math.abs(a - b) < 0.01))
+    );
     const [isPinching, setIsPinching] = useState(false);
     const [isGrabbing, setIsGrabbing] = useState(false);
     const [isHandDetected, setIsHandDetected] = useState(false);
@@ -272,6 +277,7 @@ export const useHandGesture = ({ enabled, onCommand, scrollTargetRef }: UseHandG
             }, CONFIG.HAND_LOST_TIMEOUT_MS);
         }
 
+        pinchRatioStore.set(out.pinchRatio);
         pointerStore.set(
             out.pointer
                 ? { x: out.pointer.x * window.innerWidth, y: out.pointer.y * window.innerHeight, pinch: out.pinchStrength }
@@ -296,7 +302,7 @@ export const useHandGesture = ({ enabled, onCommand, scrollTargetRef }: UseHandG
         }
 
         if (out.command) onCommandRef.current?.(out.command);
-    }, [drawHand, pointerStore, runScroll, stopCamera]);
+    }, [drawHand, pinchRatioStore, pointerStore, runScroll, stopCamera]);
 
     // ─── Start Camera ───
     const startCamera = useCallback(async () => {
@@ -370,6 +376,7 @@ export const useHandGesture = ({ enabled, onCommand, scrollTargetRef }: UseHandG
         error,
         gesture,
         pointerStore,
+        pinchRatioStore,
         isPinching,
         isGrabbing,
         isHandDetected,
